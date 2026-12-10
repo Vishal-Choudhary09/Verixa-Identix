@@ -180,6 +180,18 @@ def create_database(db_path=None, upload_folder=None):
 
     students = [
         (
+            "3BR25CS411",
+            "H Mallikarjuna",
+            "H Ramappa",
+            "2005-06-15",
+            "mallikarjuna@example.com",
+            "9886399439",
+            "B.E.",
+            "Computer Science and Engineering",
+            "3rd Year",
+            generate_password_hash("malli123")
+        ),
+        (
             "3BR25CS401",
             "Adil Basha",
             "Not provided",

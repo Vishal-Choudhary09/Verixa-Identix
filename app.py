@@ -435,21 +435,17 @@ def _identity_comparisons(ocr_result, student, submitted):
 
 def _markcard_comparisons(ocr_result, student, submitted):
     comparisons = _identity_comparisons(ocr_result, student, submitted)
-    stored_parent_name = str(
-        student.get("parent_name")
-        or ""
-    ).strip()
-    student_record_status = (
-        "NOT_STORED"
-        if not stored_parent_name
-        or stored_parent_name.lower() == "not provided"
-        else _ocr_comparison_status(
-            stored_parent_name,
-            ocr_result.get("father_name"),
-        )
-    )
+
+    try:
+        student_parent_name = student["parent_name"]
+    except (KeyError, IndexError, TypeError):
+        student_parent_name = None
+
     comparisons["father_name"] = {
-        "student_record": student_record_status,
+        "student_record": _ocr_comparison_status(
+            student_parent_name,
+            ocr_result.get("father_name"),
+        ),
         "application": _ocr_comparison_status(
             submitted["parent_name"],
             ocr_result.get("father_name"),

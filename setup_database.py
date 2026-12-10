@@ -7,7 +7,13 @@ DB_PATH = os.path.join(BASE_DIR, "secureverify.db")
 UPLOAD_FOLDER = os.path.join(BASE_DIR, "uploads")
 
 
-def create_database():
+def create_database(db_path=None, upload_folder=None):
+    global DB_PATH, UPLOAD_FOLDER
+
+    if db_path:
+        DB_PATH = db_path
+    if upload_folder:
+        UPLOAD_FOLDER = upload_folder
 
     # Remove old database and SQLite temporary files
     for path in [

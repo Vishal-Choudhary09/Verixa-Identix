@@ -40,12 +40,12 @@ BASE_DIR = os.path.dirname(
 )
 
 DB_PATH = os.path.join(
-    BASE_DIR,
+    "/tmp" if os.getenv("VERCEL") else BASE_DIR,
     "secureverify.db"
 )
 
 UPLOAD_FOLDER = os.path.join(
-    BASE_DIR,
+    "/tmp" if os.getenv("VERCEL") else BASE_DIR,
     "uploads"
 )
 
@@ -55,7 +55,7 @@ UPLOAD_FOLDER = os.path.join(
 if not os.path.exists(DB_PATH):
     from setup_database import create_database
 
-    create_database()
+    create_database(DB_PATH, UPLOAD_FOLDER)
 
 
 # =========================================================

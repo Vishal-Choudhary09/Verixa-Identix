@@ -2,6 +2,7 @@ import os
 import sqlite3
 import uuid
 import json
+import re
 import time
 import threading
 
@@ -78,33 +79,40 @@ os.makedirs(
 # =========================================================
 
 _OCR_SCHEMA_LOCK = threading.Lock()
-_OCR_SCHEMA_READY = False
+_SCHEMA_COLUMNS_READY = False
 
 
-def _ensure_document_ocr_column(conn):
-    global _OCR_SCHEMA_READY
+def _ensure_schema_columns(conn):
+    global _SCHEMA_COLUMNS_READY
 
-    if _OCR_SCHEMA_READY:
+    if _SCHEMA_COLUMNS_READY:
         return
 
     with _OCR_SCHEMA_LOCK:
-        if _OCR_SCHEMA_READY:
+        if _SCHEMA_COLUMNS_READY:
             return
 
-        columns = {
+        document_columns = {
             row["name"]
             for row in conn.execute("PRAGMA table_info(documents)")
         }
-        if not columns:
-            return
-
-        if "ocr_result" not in columns:
+        if document_columns and "ocr_result" not in document_columns:
             conn.execute(
                 "ALTER TABLE documents ADD COLUMN ocr_result TEXT"
             )
-            conn.commit()
 
-        _OCR_SCHEMA_READY = True
+        student_columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(students)")
+        }
+        if student_columns and "father_name" not in student_columns:
+            conn.execute(
+                "ALTER TABLE students ADD COLUMN father_name TEXT"
+            )
+
+        if document_columns or student_columns:
+            conn.commit()
+            _SCHEMA_COLUMNS_READY = True
 
 
 def get_db():
@@ -124,7 +132,7 @@ def get_db():
         "PRAGMA busy_timeout = 30000"
     )
 
-    _ensure_document_ocr_column(conn)
+    _ensure_schema_columns(conn)
 
     return conn
 
@@ -203,6 +211,156 @@ def allowed_file(filename):
     )
 
     return extension in ALLOWED_EXTENSIONS
+
+
+def _scholarship_field_value(text, label_pattern):
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        match = re.match(label_pattern, line, re.IGNORECASE)
+        if not match:
+            continue
+
+        value = match.group("value").strip()
+        if value:
+            return value
+
+        for following_line in lines[index + 1:]:
+            value = following_line.strip()
+            if value:
+                return value
+
+    return None
+
+
+def _validate_scholarship_acknowledgement(
+    acknowledgement,
+    ssp_id,
+    student,
+):
+    if not acknowledgement.filename.lower().endswith(".pdf"):
+        return None, "Scholarship acknowledgement must be a PDF file."
+
+    import pymupdf
+
+    pdf_data = acknowledgement.read()
+    acknowledgement.stream.seek(0)
+
+    try:
+        with pymupdf.open(
+            stream=pdf_data,
+            filetype="pdf",
+        ) as document:
+            if document.needs_pass:
+                return None, "Upload an unlocked SSP acknowledgement PDF."
+
+            text = "\n".join(
+                page.get_text()
+                for page in document
+            )
+    except (pymupdf.FileDataError, ValueError):
+        return None, "Upload a valid, readable SSP acknowledgement PDF."
+
+    if not re.search(
+        r"STATE\s+SCHOLARSHIP\s+PORTAL\s*\(\s*POST\s+MATRIC\s*\)"
+        r"\s*ACKNOWLEDGEMENT",
+        text,
+        re.IGNORECASE,
+    ):
+        return (
+            None,
+            "PDF must be a State Scholarship Portal "
+            "(Post Matric) acknowledgement.",
+        )
+
+    detected_ssp_id = _scholarship_field_value(
+        text,
+        r"^\s*STUDENT\s+ID\b\s*(?::|-)?\s*(?P<value>.*)$",
+    )
+    id_match = re.search(
+        r"(?<!\d)[0-9]{8,20}(?!\d)",
+        detected_ssp_id or "",
+    )
+    detected_name = _scholarship_field_value(
+        text,
+        r"^\s*STUDENT\s+NAME\b\s*(?::|-)?\s*(?P<value>.*)$",
+    )
+    detected_parent_names = _scholarship_field_value(
+        text,
+        r"^\s*(?:FATHER\s+NAME\s*/\s*MOTHER\s+NAME|"
+        r"FATHER(?:['’]S)?\s+NAME)\s*(?::|-)?\s*(?P<value>.*)$",
+    )
+    detected_father_name = (
+        re.split(r"\s*/\s*", detected_parent_names, maxsplit=1)[0].strip()
+        if detected_parent_names
+        else None
+    )
+
+    ocr_result = {
+        "ssp_id": id_match.group(0) if id_match else detected_ssp_id,
+        "name": detected_name,
+        "father_name": detected_father_name,
+        "comparisons": {
+            "ssp_id": (
+                _ocr_comparison_status(ssp_id, id_match.group(0))
+                if id_match
+                else "NOT_DETECTED"
+            ),
+            "name": {
+                "student_record": _ocr_comparison_status(
+                    student["name"],
+                    detected_name,
+                ),
+            },
+            "father_name": {
+                "student_record": (
+                    _ocr_comparison_status(
+                        student["father_name"],
+                        detected_father_name,
+                    )
+                    if student["father_name"]
+                    else "NOT_AVAILABLE"
+                ),
+            },
+        },
+    }
+
+    missing_fields = []
+    if not id_match:
+        missing_fields.append("Student ID")
+    if not detected_name:
+        missing_fields.append("student name")
+    if not detected_father_name:
+        missing_fields.append("father name")
+    if missing_fields:
+        return (
+            ocr_result,
+            "Could not detect " + ", ".join(missing_fields)
+            + " in the SSP acknowledgement.",
+        )
+
+    if not student["father_name"]:
+        return (
+            ocr_result,
+            "Father name is not recorded for this student. "
+            "Please contact the administrator to update the student record.",
+        )
+
+    mismatches = []
+    if ocr_result["comparisons"]["ssp_id"] != "MATCH":
+        mismatches.append("SSP ID")
+    if ocr_result["comparisons"]["name"]["student_record"] != "MATCH":
+        mismatches.append("student name")
+    if ocr_result["comparisons"]["father_name"]["student_record"] != "MATCH":
+        mismatches.append("father name")
+    if mismatches:
+        return (
+            ocr_result,
+            "The acknowledgement does not match the entered/student record for: "
+            + ", ".join(mismatches)
+            + ".",
+        )
+
+    return ocr_result, None
 
 
 def _normalize_comparison_value(value):
@@ -888,13 +1046,36 @@ def student_application_status(
         (verification_id,)
     ).fetchall()
 
+    status_documents = []
+    for row in documents:
+        document = dict(row)
+        if (
+            document["doc_type"] == "SCHOLARSHIP_ACKNOWLEDGEMENT"
+            and document.get("ocr_result")
+        ):
+            try:
+                decoded_result = json.loads(document["ocr_result"])
+            except json.JSONDecodeError:
+                app.logger.warning(
+                    "Invalid stored scholarship OCR result for document %s.",
+                    document["id"],
+                )
+                decoded_result = None
+
+            document["ocr_result"] = (
+                decoded_result
+                if isinstance(decoded_result, dict)
+                else None
+            )
+        status_documents.append(document)
+
     db.close()
 
     return render_template(
         "student_application_status.html",
         verification=verification,
         submitted=submitted,
-        documents=documents
+        documents=status_documents
     )
 
 
@@ -1215,16 +1396,28 @@ def student_verification():
             )
 
 
-        if not allowed_file(
-            acknowledgement.filename
-        ):
-
-            db.close()
-
-            return (
-                "Acknowledgement must be PDF, JPG, JPEG or PNG.",
-                400
+        scholarship_ocr_result, acknowledgement_error = (
+            _validate_scholarship_acknowledgement(
+                acknowledgement,
+                ssp_id,
+                student,
             )
+        )
+        if acknowledgement_error:
+            db.close()
+            if scholarship_ocr_result:
+                return (
+                    render_template(
+                        "student_verification.html",
+                        student=student,
+                        verification_id=verification_id,
+                        selected_purpose="SCHOLARSHIP",
+                        scholarship_ocr_result=scholarship_ocr_result,
+                        form_error=acknowledgement_error,
+                    ),
+                    400,
+                )
+            return acknowledgement_error, 400
 
 
         name_match = (
@@ -1348,15 +1541,17 @@ def student_verification():
                 verification_id,
                 doc_type,
                 filename,
-                original_name
+                original_name,
+                ocr_result
             )
-            VALUES (?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?)
             """,
             (
                 verification_db_id,
                 "SCHOLARSHIP_ACKNOWLEDGEMENT",
                 stored_name,
-                acknowledgement.filename
+                acknowledgement.filename,
+                json.dumps(scholarship_ocr_result),
             )
         )
 

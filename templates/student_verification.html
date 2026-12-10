@@ -200,6 +200,49 @@ Verification | Identix
             value="SCHOLARSHIP"
         >
 
+        {% if form_error %}
+            <div class="alert alert-error" role="alert">
+                {{ form_error }}
+            </div>
+        {% endif %}
+
+        {% if scholarship_ocr_result %}
+            <div class="ocr-review-box">
+                <div class="ocr-review-heading">
+                    <div>
+                        <span class="panel-label">SSP ACKNOWLEDGEMENT CHECK</span>
+                        <h3>Detected information</h3>
+                    </div>
+                </div>
+
+                <div class="ocr-result-grid">
+                    <div>
+                        <span>SSP ID</span>
+                        <strong>{{ scholarship_ocr_result['ssp_id'] or 'Not detected' }}</strong>
+                        <small class="{% if scholarship_ocr_result['comparisons']['ssp_id'] == 'MATCH' %}text-success{% else %}text-danger{% endif %}">
+                            Entered SSP ID:
+                            {{ scholarship_ocr_result['comparisons']['ssp_id'] | replace('_', ' ') | title }}
+                        </small>
+                    </div>
+                    <div>
+                        <span>Student name</span>
+                        <strong>{{ scholarship_ocr_result['name'] or 'Not detected' }}</strong>
+                        <small class="{% if scholarship_ocr_result['comparisons']['name']['student_record'] == 'MATCH' %}text-success{% else %}text-danger{% endif %}">
+                            Student record:
+                            {{ scholarship_ocr_result['comparisons']['name']['student_record'] | replace('_', ' ') | title }}
+                        </small>
+                    </div>
+                    <div>
+                        <span>Father name</span>
+                        <strong>{{ scholarship_ocr_result['father_name'] or 'Not detected' }}</strong>
+                        <small class="{% if scholarship_ocr_result['comparisons']['father_name']['student_record'] == 'MATCH' %}text-success{% else %}text-danger{% endif %}">
+                            Student record:
+                            {{ scholarship_ocr_result['comparisons']['father_name']['student_record'] | replace('_', ' ') | title }}
+                        </small>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
 
         <div class="section-title-row">
 
@@ -341,7 +384,7 @@ Verification | Identix
                             </strong>
 
                             <span>
-                                PDF, JPG, JPEG or PNG · Maximum 20 MB
+                                SSP acknowledgement PDF only · Maximum 20 MB
                             </span>
 
                         </div>
@@ -353,7 +396,7 @@ Verification | Identix
                         type="file"
                         id="acknowledgement"
                         name="acknowledgement"
-                        accept=".pdf,.png,.jpg,.jpeg"
+                        accept=".pdf"
                         required
                     >
 

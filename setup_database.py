@@ -33,6 +33,7 @@ def create_database():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             usn TEXT NOT NULL UNIQUE,
             name TEXT NOT NULL,
+            father_name TEXT,
             dob TEXT NOT NULL,
             email TEXT NOT NULL,
             phone TEXT NOT NULL,

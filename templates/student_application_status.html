@@ -324,6 +324,44 @@ Application {{ verification['verification_id'] }} | Identix
 
                 </div>
 
+                {% if document['doc_type'] == 'SCHOLARSHIP_ACKNOWLEDGEMENT' and document['ocr_result'] %}
+                    {% set ocr = document['ocr_result'] %}
+                    <div class="ocr-review-box">
+                        <div class="ocr-review-heading">
+                            <div>
+                                <span class="panel-label">SSP ACKNOWLEDGEMENT CHECK</span>
+                                <h3>Detected information</h3>
+                            </div>
+                        </div>
+                        <div class="ocr-result-grid">
+                            <div>
+                                <span>SSP ID</span>
+                                <strong>{{ ocr['ssp_id'] or 'Not detected' }}</strong>
+                                <small class="{% if ocr['comparisons']['ssp_id'] == 'MATCH' %}text-success{% else %}text-danger{% endif %}">
+                                    Entered SSP ID:
+                                    {{ ocr['comparisons']['ssp_id'] | replace('_', ' ') | title }}
+                                </small>
+                            </div>
+                            <div>
+                                <span>Student name</span>
+                                <strong>{{ ocr['name'] or 'Not detected' }}</strong>
+                                <small class="{% if ocr['comparisons']['name']['student_record'] == 'MATCH' %}text-success{% else %}text-danger{% endif %}">
+                                    Student record:
+                                    {{ ocr['comparisons']['name']['student_record'] | replace('_', ' ') | title }}
+                                </small>
+                            </div>
+                            <div>
+                                <span>Father name</span>
+                                <strong>{{ ocr['father_name'] or 'Not detected' }}</strong>
+                                <small class="{% if ocr['comparisons']['father_name']['student_record'] == 'MATCH' %}text-success{% else %}text-danger{% endif %}">
+                                    Student record:
+                                    {{ ocr['comparisons']['father_name']['student_record'] | replace('_', ' ') | title }}
+                                </small>
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+
                 {% endfor %}
 
             </div>

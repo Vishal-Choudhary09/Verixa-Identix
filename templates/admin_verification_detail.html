@@ -702,7 +702,10 @@ Review Application | Identix
                                 <span>Father name</span>
                                 <strong>{{ ocr['father_name'] or 'Not detected' }}</strong>
                                 {% if ocr['comparisons'] %}
-                                    <small>Student record: Not stored</small>
+                                    <small>
+                                        Student record:
+                                        {{ ocr['comparisons']['father_name']['student_record'] | replace('_', ' ') | title }}
+                                    </small>
                                     <small class="{% if ocr['comparisons']['father_name']['application'] == 'MISMATCH' %}text-danger{% elif ocr['comparisons']['father_name']['application'] == 'MATCH' %}text-success{% endif %}">
                                         Application:
                                         {{ ocr['comparisons']['father_name']['application'] | replace('_', ' ') | title }}

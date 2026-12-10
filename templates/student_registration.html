@@ -50,6 +50,11 @@ Student Registration | Verixa
                 </div>
 
                 <div class="form-group">
+                    <label for="parent_name">Father/Mother name</label>
+                    <input id="parent_name" name="parent_name" class="form-control" placeholder="Father or mother name" required>
+                </div>
+
+                <div class="form-group">
                     <label for="dob">Date of birth</label>
                     <input id="dob" name="dob" type="date" class="form-control" required>
                 </div>
@@ -127,6 +132,7 @@ Student Registration | Verixa
                             <td>
                                 <strong>{{ student.name }}</strong>
                                 <span>{{ student.usn }}</span>
+                                <span>{{ student.parent_name or 'Father/Mother name not provided' }}</span>
                             </td>
                             <td>{{ student.course }} · {{ student.branch }} · Year {{ student.year }}</td>
                             <td>

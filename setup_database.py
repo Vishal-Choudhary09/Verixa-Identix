@@ -33,6 +33,7 @@ def create_database():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             usn TEXT NOT NULL UNIQUE,
             name TEXT NOT NULL,
+            parent_name TEXT NOT NULL DEFAULT '',
             dob TEXT NOT NULL,
             email TEXT NOT NULL,
             phone TEXT NOT NULL,
@@ -175,6 +176,7 @@ def create_database():
         (
             "3BR25CS401",
             "Adil Basha",
+            "Not provided",
             "2005-04-11",
             "adilbashably@gmail.com",
             "8746965346",
@@ -186,6 +188,7 @@ def create_database():
         (
             "3BR25CS402",
             "Ajay",
+            "Not provided",
             "2006-05-29",
             "ajay44@gmail.com",
             "9916659001",
@@ -197,6 +200,7 @@ def create_database():
         (
             "3BR24CS171",
             "Vaishnavi",
+            "Not provided",
             "2006-01-01",
             "vaishu01@gmail.com",
             "8217600211",
@@ -208,6 +212,7 @@ def create_database():
         (
             "3BR24CS149",
             "Sanjana",
+            "Not provided",
             "2006-02-02",
             "sanjana@gmail.com",
             "9876543212",
@@ -222,6 +227,7 @@ def create_database():
         INSERT INTO students (
             usn,
             name,
+            parent_name,
             dob,
             email,
             phone,
@@ -230,7 +236,7 @@ def create_database():
             year,
             password_hash
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, students)
 
     # =========================================================

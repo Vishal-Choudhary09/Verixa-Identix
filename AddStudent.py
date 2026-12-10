@@ -7,6 +7,7 @@ DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "secureverify
 
 usn = input("USN: ").strip().upper()
 name = input("Name: ").strip()
+parent_name = input("Father/Mother name: ").strip()
 dob = input("Date of birth (YYYY-MM-DD): ").strip()
 email = input("Email: ").strip()
 phone = input("Phone: ").strip()
@@ -28,11 +29,11 @@ try:
         conn.execute(
             """
             INSERT INTO students
-                (usn, name, dob, email, phone, course, branch, year, password_hash)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (usn, name, parent_name, dob, email, phone, course, branch, year, password_hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                usn, name, dob, email, phone, course, branch, year,
+                usn, name, parent_name, dob, email, phone, course, branch, year,
                 generate_password_hash(password),
             ),
         )

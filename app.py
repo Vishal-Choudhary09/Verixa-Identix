@@ -91,6 +91,31 @@ os.makedirs(
 
 _OCR_SCHEMA_LOCK = threading.Lock()
 _OCR_SCHEMA_READY = False
+_STUDENT_SCHEMA_LOCK = threading.Lock()
+_STUDENT_SCHEMA_READY = False
+
+
+def _ensure_student_parent_name_column(conn):
+    global _STUDENT_SCHEMA_READY
+
+    if _STUDENT_SCHEMA_READY:
+        return
+
+    with _STUDENT_SCHEMA_LOCK:
+        if _STUDENT_SCHEMA_READY:
+            return
+
+        columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(students)")
+        }
+        if "parent_name" not in columns:
+            conn.execute(
+                "ALTER TABLE students ADD COLUMN parent_name TEXT NOT NULL DEFAULT ''"
+            )
+            conn.commit()
+
+        _STUDENT_SCHEMA_READY = True
 
 
 def _ensure_document_ocr_column(conn):
@@ -137,6 +162,7 @@ def get_db():
     )
 
     _ensure_document_ocr_column(conn)
+    _ensure_student_parent_name_column(conn)
 
     return conn
 
@@ -409,8 +435,21 @@ def _identity_comparisons(ocr_result, student, submitted):
 
 def _markcard_comparisons(ocr_result, student, submitted):
     comparisons = _identity_comparisons(ocr_result, student, submitted)
+    stored_parent_name = str(
+        student.get("parent_name")
+        or ""
+    ).strip()
+    student_record_status = (
+        "NOT_STORED"
+        if not stored_parent_name
+        or stored_parent_name.lower() == "not provided"
+        else _ocr_comparison_status(
+            stored_parent_name,
+            ocr_result.get("father_name"),
+        )
+    )
     comparisons["father_name"] = {
-        "student_record": "NOT_STORED",
+        "student_record": student_record_status,
         "application": _ocr_comparison_status(
             submitted["parent_name"],
             ocr_result.get("father_name"),
@@ -430,6 +469,7 @@ def _identity_matches(comparisons):
 def _markcard_identity_matches(comparisons):
     return (
         _identity_matches(comparisons)
+        and comparisons["father_name"]["student_record"] != "MISMATCH"
         and comparisons["father_name"]["application"] != "MISMATCH"
     )
 
@@ -2309,6 +2349,11 @@ def admin_students():
                 ""
             ).strip()
 
+            parent_name = request.form.get(
+                "parent_name",
+                ""
+            ).strip()
+
             dob = request.form.get(
                 "dob",
                 ""
@@ -2353,6 +2398,7 @@ def admin_students():
             required_fields = [
                 usn,
                 name,
+                parent_name,
                 dob,
                 email,
                 phone,
@@ -2406,6 +2452,7 @@ def admin_students():
                         (
                             usn,
                             name,
+                            parent_name,
                             dob,
                             email,
                             phone,
@@ -2415,11 +2462,12 @@ def admin_students():
                             password_hash,
                             status
                         )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
                     """,
                     (
                         usn,
                         name,
+                        parent_name,
                         dob,
                         email,
                         phone,
@@ -2506,6 +2554,7 @@ def admin_students():
             id,
             usn,
             name,
+            parent_name,
             dob,
             email,
             phone,

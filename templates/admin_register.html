@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+
+{% block title %}
+Register Admin | Verixa
+{% endblock %}
+
+{% block content %}
+
+<div class="admin-page">
+
+    <div class="admin-page-head">
+        <div>
+            <div class="eyebrow">PRIVATE ADMIN MANAGEMENT</div>
+            <h1>Register admin account</h1>
+            <p>Only signed-in administrators can access this page and create admin accounts.</p>
+        </div>
+
+        <div class="admin-session-pill">
+            <span class="admin-session-dot"></span>
+            Secure session active
+        </div>
+    </div>
+
+    {% if message %}
+        <div class="alert {% if message_type == 'error' %}alert-error{% else %}alert-success{% endif %}">
+            {{ message }}
+        </div>
+    {% endif %}
+
+    <section class="student-registration-grid">
+        <article class="registration-card">
+            <div class="registration-heading">
+                <div>
+                    <div class="eyebrow">NEW ADMIN</div>
+                    <h2>Create account</h2>
+                </div>
+            </div>
+
+            <form method="POST" class="admin-register-form">
+                <div class="form-group">
+                    <label for="admin_id">Admin ID</label>
+                    <input
+                        id="admin_id"
+                        name="admin_id"
+                        class="form-control"
+                        pattern="[A-Za-z0-9_-]{4,30}"
+                        minlength="4"
+                        maxlength="30"
+                        placeholder="Example: ADMIN01"
+                        autocomplete="username"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input
+                        id="password"
+                        name="password"
+                        type="password"
+                        class="form-control"
+                        minlength="8"
+                        autocomplete="new-password"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="confirm_password">Confirm password</label>
+                    <input
+                        id="confirm_password"
+                        name="confirm_password"
+                        type="password"
+                        class="form-control"
+                        minlength="8"
+                        autocomplete="new-password"
+                        required
+                    >
+                </div>
+
+                <button type="submit" class="btn btn-primary registration-submit">
+                    Register admin
+                </button>
+            </form>
+        </article>
+
+        <article class="registration-card">
+            <div class="registration-heading">
+                <div>
+                    <div class="eyebrow">ADMIN ACCOUNTS</div>
+                    <h2>Registered administrators</h2>
+                </div>
+                <strong class="registration-count">{{ admins|length }}</strong>
+            </div>
+
+            <div class="student-table-wrap">
+                <table class="student-table">
+                    <thead>
+                        <tr>
+                            <th>Admin ID</th>
+                            <th>Access</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for admin in admins %}
+                        <tr>
+                            <td><strong>{{ admin.admin_id }}</strong></td>
+                            <td><span class="student-status">ACTIVE</span></td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="2" class="student-empty">No administrator accounts found.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </article>
+    </section>
+
+</div>
+
+{% endblock %}

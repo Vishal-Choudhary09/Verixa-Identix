@@ -4,6 +4,7 @@ import uuid
 import json
 import time
 import threading
+import re
 
 from datetime import datetime, timedelta
 
@@ -20,12 +21,14 @@ from flask import (
     stream_with_context
 )
 
-from werkzeug.security import check_password_hash
+from werkzeug.security import (
+    check_password_hash,
+    generate_password_hash
+)
 from werkzeug.datastructures import FileStorage
 from werkzeug.utils import secure_filename
 
 from markcard_ocr import is_valid_markcard, read_markcard, read_student_id
-from setup_database import create_database
 
 
 # =========================================================
@@ -72,33 +75,6 @@ os.makedirs(
     UPLOAD_FOLDER,
     exist_ok=True
 )
-
-
-def ensure_database():
-    required_tables = {
-        "students",
-        "admins",
-        "verifications",
-        "scholarship_details",
-        "admission_details",
-        "documents",
-        "audit_logs",
-    }
-
-    conn = sqlite3.connect(DB_PATH)
-    existing_tables = {
-        row[0]
-        for row in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table'"
-        )
-    }
-    conn.close()
-
-    if not required_tables.issubset(existing_tables):
-        create_database()
-
-
-ensure_database()
 
 
 # =========================================================
@@ -231,6 +207,151 @@ def allowed_file(filename):
     )
 
     return extension in ALLOWED_EXTENSIONS
+
+
+def _extract_scholarship_student_id(file_storage):
+    """Extract and validate the Karnataka SSP acknowledgement identity."""
+    if not file_storage or not file_storage.filename:
+        return {
+            "valid": False,
+            "student_id": None,
+            "error": "Scholarship acknowledgement is required.",
+        }
+
+    extension = file_storage.filename.rsplit(".", 1)[-1].lower()
+    if extension != "pdf":
+        return {
+            "valid": False,
+            "student_id": None,
+            "error": "Acknowledgement must be a PDF.",
+        }
+
+    try:
+        file_storage.stream.seek(0)
+        pdf_data = file_storage.stream.read()
+        file_storage.stream.seek(0)
+    except Exception:
+        return {
+            "valid": False,
+            "student_id": None,
+            "error": "The acknowledgement PDF could not be read.",
+        }
+
+    if not pdf_data.startswith(b"%PDF-"):
+        return {
+            "valid": False,
+            "student_id": None,
+            "error": "The uploaded file is not a valid PDF.",
+        }
+
+    text = ""
+    try:
+        import pymupdf
+
+        with pymupdf.open(stream=pdf_data, filetype="pdf") as document:
+            text = "\n".join(
+                page.get_text("text")
+                for page in document
+            )
+    except ImportError:
+        return {
+            "valid": False,
+            "student_id": None,
+            "error": "PDF verification dependencies are unavailable.",
+        }
+    except Exception:
+        return {
+            "valid": False,
+            "student_id": None,
+            "error": "The acknowledgement PDF could not be read.",
+        }
+
+    normalized_text = re.sub(r"\s+", " ", text)
+    is_ssp_document = (
+        "STATE SCHOLARSHIP PORTAL" in normalized_text.upper()
+        or "STUDENT ACKNOWLEDGEMENT" in normalized_text.upper()
+        or "ssp.postmatric.karnataka.gov.in" in normalized_text.lower()
+    )
+
+    student_id_match = re.search(
+        r"\bStudent\s*ID\b\s*(?:[:\-]\s*)?([0-9]{6,20})",
+        normalized_text,
+        re.IGNORECASE,
+    )
+
+    if not student_id_match:
+        # OCR only as a fallback for image-only acknowledgement PDFs.
+        try:
+            from markcard_ocr import _ocr_pdf_pages
+
+            ocr_text = _ocr_pdf_pages(pdf_data)
+            normalized_text = re.sub(r"\s+", " ", text + "\n" + ocr_text)
+            is_ssp_document = is_ssp_document or (
+                "STATE SCHOLARSHIP PORTAL" in normalized_text.upper()
+                or "STUDENT ACKNOWLEDGEMENT" in normalized_text.upper()
+                or "ssp.postmatric.karnataka.gov.in" in normalized_text.lower()
+            )
+            student_id_match = re.search(
+                r"\bStudent\s*ID\b\s*(?:[:\-]\s*)?([0-9]{6,20})",
+                normalized_text,
+                re.IGNORECASE,
+            )
+        except Exception:
+            pass
+
+    if not is_ssp_document:
+        return {
+            "valid": False,
+            "student_id": None,
+            "error": "Upload a valid Karnataka State Scholarship Portal acknowledgement PDF.",
+        }
+
+    if not student_id_match:
+        return {
+            "valid": False,
+            "student_id": None,
+            "error": "The PDF is valid, but its Student ID could not be read.",
+        }
+
+    return {
+        "valid": True,
+        "student_id": student_id_match.group(1),
+        "error": None,
+    }
+
+
+def validate_scholarship_acknowledgement(file_storage, entered_ssp_id):
+    """Validate SSP acknowledgement type and exact entered Student ID match."""
+    result = _extract_scholarship_student_id(file_storage)
+    if not result["valid"]:
+        return result
+
+    expected_ssp_id = "".join(
+        character
+        for character in str(entered_ssp_id or "")
+        if character.isdigit()
+    )
+    pdf_ssp_id = result["student_id"]
+
+    if not expected_ssp_id or expected_ssp_id != pdf_ssp_id:
+        return {
+            "valid": False,
+            "student_id": pdf_ssp_id,
+            "error": (
+                "The entered SSP ID does not match the Student ID "
+                "in the uploaded acknowledgement PDF."
+            ),
+        }
+
+    return {
+        "valid": True,
+        "student_id": pdf_ssp_id,
+        "error": None,
+    }
+
+
+_validate_scholarship_acknowledgement = validate_scholarship_acknowledgement
+_extract_scholarship_ssp_id = _extract_scholarship_student_id
 
 
 def _normalize_comparison_value(value):
@@ -1250,8 +1371,26 @@ def student_verification():
             db.close()
 
             return (
-                "Acknowledgement must be PDF, JPG, JPEG or PNG.",
+                "Acknowledgement must be a PDF.",
                 400
+            )
+
+        if acknowledgement.filename.rsplit(".", 1)[-1].lower() != "pdf":
+            db.close()
+            return (
+                "Acknowledgement must be a PDF.",
+                400
+            )
+
+        scholarship_pdf_result = validate_scholarship_acknowledgement(
+            acknowledgement,
+            ssp_id,
+        )
+        if not scholarship_pdf_result["valid"]:
+            db.close()
+            return (
+                scholarship_pdf_result["error"],
+                400,
             )
 
 
@@ -1376,15 +1515,21 @@ def student_verification():
                 verification_id,
                 doc_type,
                 filename,
-                original_name
+                original_name,
+                ocr_result
             )
-            VALUES (?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?)
             """,
             (
                 verification_db_id,
                 "SCHOLARSHIP_ACKNOWLEDGEMENT",
                 stored_name,
-                acknowledgement.filename
+                acknowledgement.filename,
+                json.dumps({
+                    "ssp_id": scholarship_pdf_result["student_id"],
+                    "ocr_status": "READ",
+                    "valid_ssp_acknowledgement": True,
+                }),
             )
         )
 
@@ -1987,6 +2132,135 @@ def admin_logout():
 
 
 # =========================================================
+# ADMIN ACCOUNT REGISTRATION
+# =========================================================
+
+@app.route(
+    "/admin/register",
+    methods=["GET", "POST"]
+)
+def admin_register():
+
+    if not admin_logged_in():
+
+        return redirect(
+            url_for("admin_login")
+        )
+
+
+    message = None
+    message_type = "success"
+
+
+    if request.method == "POST":
+
+        admin_id = request.form.get(
+            "admin_id",
+            ""
+        ).strip().upper()
+
+        password = request.form.get(
+            "password",
+            ""
+        )
+
+        confirm_password = request.form.get(
+            "confirm_password",
+            ""
+        )
+
+        db = get_db()
+
+
+        if not admin_id:
+
+            message = "Admin ID is required."
+
+            message_type = "error"
+
+        elif not re.fullmatch(
+            r"[A-Z0-9_-]{4,30}",
+            admin_id
+        ):
+
+            message = (
+                "Admin ID must be 4-30 characters and use "
+                "letters, numbers, hyphens or underscores."
+            )
+
+            message_type = "error"
+
+        elif len(password) < 8:
+
+            message = (
+                "Password must contain at least 8 characters."
+            )
+
+            message_type = "error"
+
+        elif password != confirm_password:
+
+            message = "Passwords do not match."
+
+            message_type = "error"
+
+        elif db.execute(
+            "SELECT 1 FROM admins WHERE admin_id = ?",
+            (admin_id,)
+        ).fetchone():
+
+            message = (
+                f"Admin ID {admin_id} is already registered."
+            )
+
+            message_type = "error"
+
+        else:
+
+            db.execute(
+                """
+                INSERT INTO admins
+                    (admin_id, password_hash)
+                VALUES (?, ?)
+                """,
+                (
+                    admin_id,
+                    generate_password_hash(password)
+                )
+            )
+
+            db.commit()
+
+            message = (
+                f"Admin account {admin_id} registered successfully."
+            )
+
+
+        db.close()
+
+
+    db = get_db()
+
+    admins = db.execute(
+        """
+        SELECT id, admin_id
+        FROM admins
+        ORDER BY admin_id ASC
+        """
+    ).fetchall()
+
+    db.close()
+
+
+    return render_template(
+        "admin_register.html",
+        admins=admins,
+        message=message,
+        message_type=message_type
+    )
+
+
+# =========================================================
 # ADMIN DASHBOARD
 # =========================================================
 
@@ -2100,6 +2374,269 @@ def admin_admissions():
 
     return admin_queue(
         "HIGHER_SEMESTER_ADMISSION"
+    )
+
+
+# =========================================================
+# ADMIN STUDENT REGISTRATION
+# =========================================================
+
+@app.route(
+    "/admin/students",
+    methods=["GET", "POST"]
+)
+def admin_students():
+
+    if not admin_logged_in():
+
+        return redirect(
+            url_for("admin_login")
+        )
+
+
+    message = None
+    message_type = "success"
+
+
+    if request.method == "POST":
+
+        action = request.form.get(
+            "action",
+            ""
+        )
+
+        db = get_db()
+
+
+        if action == "add":
+
+            usn = request.form.get(
+                "usn",
+                ""
+            ).strip().upper()
+
+            name = request.form.get(
+                "name",
+                ""
+            ).strip()
+
+            dob = request.form.get(
+                "dob",
+                ""
+            ).strip()
+
+            email = request.form.get(
+                "email",
+                ""
+            ).strip()
+
+            phone = request.form.get(
+                "phone",
+                ""
+            ).strip()
+
+            course = request.form.get(
+                "course",
+                ""
+            ).strip()
+
+            branch = request.form.get(
+                "branch",
+                ""
+            ).strip()
+
+            year = request.form.get(
+                "year",
+                ""
+            ).strip()
+
+            password = request.form.get(
+                "password",
+                ""
+            )
+
+            confirm_password = request.form.get(
+                "confirm_password",
+                ""
+            )
+
+
+            required_fields = [
+                usn,
+                name,
+                dob,
+                email,
+                phone,
+                course,
+                branch,
+                year,
+                password
+            ]
+
+
+            if not all(required_fields):
+
+                message = (
+                    "Please complete every student registration field."
+                )
+
+                message_type = "error"
+
+            elif password != confirm_password:
+
+                message = (
+                    "Passwords do not match."
+                )
+
+                message_type = "error"
+
+            elif len(password) < 6:
+
+                message = (
+                    "Password must contain at least 6 characters."
+                )
+
+                message_type = "error"
+
+            elif db.execute(
+                "SELECT 1 FROM students WHERE usn = ?",
+                (usn,)
+            ).fetchone():
+
+                message = (
+                    f"USN {usn} is already registered."
+                )
+
+                message_type = "error"
+
+            else:
+
+                db.execute(
+                    """
+                    INSERT INTO students
+                        (
+                            usn,
+                            name,
+                            dob,
+                            email,
+                            phone,
+                            course,
+                            branch,
+                            year,
+                            password_hash,
+                            status
+                        )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
+                    """,
+                    (
+                        usn,
+                        name,
+                        dob,
+                        email,
+                        phone,
+                        course,
+                        branch,
+                        year,
+                        generate_password_hash(password)
+                    )
+                )
+
+                db.commit()
+
+                message = (
+                    f"Student {name} ({usn}) added successfully."
+                )
+
+
+        elif action == "delete":
+
+            usn = request.form.get(
+                "delete_usn",
+                ""
+            ).strip().upper()
+
+            confirmation = request.form.get(
+                "confirm_usn",
+                ""
+            ).strip().upper()
+
+            student = db.execute(
+                """
+                SELECT id, name
+                FROM students
+                WHERE usn = ?
+                """,
+                (usn,)
+            ).fetchone()
+
+
+            if student is None:
+
+                message = (
+                    f"No student found with USN {usn}."
+                )
+
+                message_type = "error"
+
+            elif confirmation != usn:
+
+                message = (
+                    "Deletion cancelled. USN confirmation did not match."
+                )
+
+                message_type = "error"
+
+            else:
+
+                db.execute(
+                    "DELETE FROM students WHERE id = ?",
+                    (student["id"],)
+                )
+
+                db.commit()
+
+                message = (
+                    f"Student {student['name']} ({usn}) deleted."
+                )
+
+        else:
+
+            message = "Unknown student action."
+
+            message_type = "error"
+
+
+        db.close()
+
+
+    db = get_db()
+
+    students = db.execute(
+        """
+        SELECT
+            id,
+            usn,
+            name,
+            dob,
+            email,
+            phone,
+            course,
+            branch,
+            year,
+            status
+        FROM students
+        ORDER BY name ASC, usn ASC
+        """
+    ).fetchall()
+
+    db.close()
+
+
+    return render_template(
+        "student_registration.html",
+        students=students,
+        message=message,
+        message_type=message_type
     )
 
 

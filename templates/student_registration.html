@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+
+{% block title %}
+Student Registration | Verixa
+{% endblock %}
+
+{% block content %}
+
+<div class="admin-page">
+
+    <div class="admin-page-head">
+        <div>
+            <div class="eyebrow">STUDENT MANAGEMENT</div>
+            <h1>Student registration</h1>
+            <p>Add, search, and delete registered student accounts.</p>
+        </div>
+
+        <div class="admin-session-pill">
+            <span class="admin-session-dot"></span>
+            Secure session active
+        </div>
+    </div>
+
+    {% if message %}
+        <div class="alert {% if message_type == 'error' %}alert-error{% else %}alert-success{% endif %}">
+            {{ message }}
+        </div>
+    {% endif %}
+
+    <section class="student-registration-grid">
+        <article class="registration-card">
+            <div class="registration-heading">
+                <div>
+                    <div class="eyebrow">ADD STUDENT</div>
+                    <h2>Register account</h2>
+                </div>
+            </div>
+
+            <form method="POST" class="registration-form">
+                <input type="hidden" name="action" value="add">
+
+                <div class="form-group">
+                    <label for="usn">USN</label>
+                    <input id="usn" name="usn" class="form-control" placeholder="Example: 1BI23CS001" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="name">Full name</label>
+                    <input id="name" name="name" class="form-control" placeholder="Student name" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="dob">Date of birth</label>
+                    <input id="dob" name="dob" type="date" class="form-control" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="email">Email</label>
+                    <input id="email" name="email" type="email" class="form-control" placeholder="student@example.com" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="phone">Phone</label>
+                    <input id="phone" name="phone" type="tel" class="form-control" placeholder="Phone number" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="course">Course</label>
+                    <input id="course" name="course" class="form-control" placeholder="Example: B.E." required>
+                </div>
+
+                <div class="form-group">
+                    <label for="branch">Branch</label>
+                    <input id="branch" name="branch" class="form-control" placeholder="Example: CSE" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="year">Year</label>
+                    <input id="year" name="year" class="form-control" placeholder="Example: 3" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input id="password" name="password" type="password" class="form-control" minlength="6" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="confirm_password">Confirm password</label>
+                    <input id="confirm_password" name="confirm_password" type="password" class="form-control" minlength="6" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary registration-submit">
+                    Add student
+                </button>
+            </form>
+        </article>
+
+        <article class="registration-card registration-list-card">
+            <div class="registration-heading">
+                <div>
+                    <div class="eyebrow">DELETE STUDENT</div>
+                    <h2>Registered students</h2>
+                </div>
+                <strong class="registration-count">{{ students|length }}</strong>
+            </div>
+
+            <input
+                id="student-search"
+                class="form-control student-search"
+                type="search"
+                placeholder="Search by name or USN"
+            >
+
+            <div class="student-table-wrap">
+                <table class="student-table">
+                    <thead>
+                        <tr>
+                            <th>Student</th>
+                            <th>Course</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="student-table-body">
+                        {% for student in students %}
+                        <tr data-search="{{ student.name }} {{ student.usn }}">
+                            <td>
+                                <strong>{{ student.name }}</strong>
+                                <span>{{ student.usn }}</span>
+                            </td>
+                            <td>{{ student.course }} · {{ student.branch }} · Year {{ student.year }}</td>
+                            <td>
+                                <span class="student-status">{{ student.status }}</span>
+                            </td>
+                            <td>
+                                <button
+                                    type="button"
+                                    class="student-delete-button"
+                                    data-usn="{{ student.usn }}"
+                                    data-name="{{ student.name }}"
+                                >
+                                    Delete
+                                </button>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="4" class="student-empty">No students registered.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <form id="delete-student-form" method="POST" class="delete-student-form">
+                <input type="hidden" name="action" value="delete">
+                <input id="delete_usn" name="delete_usn" type="hidden">
+
+                <div class="form-group">
+                    <label for="confirm_usn">Type the USN to confirm deletion</label>
+                    <input
+                        id="confirm_usn"
+                        name="confirm_usn"
+                        class="form-control"
+                        placeholder="Select a student, then enter USN"
+                        required
+                    >
+                </div>
+
+                <button type="submit" class="btn btn-danger" disabled id="delete-confirm-button">
+                    Delete student
+                </button>
+            </form>
+        </article>
+    </section>
+
+</div>
+
+<script>
+const searchInput = document.getElementById("student-search");
+const deleteForm = document.getElementById("delete-student-form");
+const deleteUsn = document.getElementById("delete_usn");
+const confirmUsn = document.getElementById("confirm_usn");
+const deleteButton = document.getElementById("delete-confirm-button");
+
+searchInput.addEventListener("input", function () {
+    const query = this.value.trim().toLowerCase();
+    document.querySelectorAll("#student-table-body tr[data-search]").forEach(function (row) {
+        row.hidden = !row.dataset.search.toLowerCase().includes(query);
+    });
+});
+
+document.querySelectorAll(".student-delete-button").forEach(function (button) {
+    button.addEventListener("click", function () {
+        deleteUsn.value = button.dataset.usn;
+        confirmUsn.value = "";
+        confirmUsn.placeholder = "Type " + button.dataset.usn + " to confirm";
+        deleteButton.disabled = false;
+        confirmUsn.focus();
+    });
+});
+
+deleteForm.addEventListener("submit", function (event) {
+    if (!deleteUsn.value) {
+        event.preventDefault();
+        return;
+    }
+    if (confirmUsn.value.trim().toUpperCase() !== deleteUsn.value) {
+        event.preventDefault();
+        return;
+    }
+    if (!window.confirm("Delete " + deleteUsn.value + " and all related records?")) {
+        event.preventDefault();
+    }
+});
+</script>
+
+{% endblock %}

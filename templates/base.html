@@ -32,7 +32,7 @@
         href="{{ url_for(
             'static',
             filename='css/style.css',
-            v='7'
+            v='8'
         ) }}"
     >
 
@@ -165,6 +165,19 @@
                 Admissions
             </a>
 
+            <a
+                href="{{ url_for('admin_students') }}"
+                class="{% if request.endpoint == 'admin_students' %}active{% endif %}"
+            >
+                Student Registration
+            </a>
+
+            <a
+                href="{{ url_for('admin_register') }}"
+                class="{% if request.endpoint == 'admin_register' %}active{% endif %}"
+            >
+                Register Admin
+            </a>
 
             <a
                 href="{{ url_for('admin_logout') }}"

@@ -50,6 +50,14 @@ UPLOAD_FOLDER = os.path.join(
 )
 
 
+# Render and local startups should have a usable database even when
+# secureverify.db is absent on a fresh deployment.
+if not os.path.exists(DB_PATH):
+    from setup_database import create_database
+
+    create_database()
+
+
 # =========================================================
 # FLASK
 # =========================================================

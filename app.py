@@ -25,6 +25,7 @@ from werkzeug.datastructures import FileStorage
 from werkzeug.utils import secure_filename
 
 from markcard_ocr import is_valid_markcard, read_markcard, read_student_id
+from setup_database import create_database
 
 
 # =========================================================
@@ -71,6 +72,33 @@ os.makedirs(
     UPLOAD_FOLDER,
     exist_ok=True
 )
+
+
+def ensure_database():
+    required_tables = {
+        "students",
+        "admins",
+        "verifications",
+        "scholarship_details",
+        "admission_details",
+        "documents",
+        "audit_logs",
+    }
+
+    conn = sqlite3.connect(DB_PATH)
+    existing_tables = {
+        row[0]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        )
+    }
+    conn.close()
+
+    if not required_tables.issubset(existing_tables):
+        create_database()
+
+
+ensure_database()
 
 
 # =========================================================

@@ -220,6 +220,63 @@ a {
         var(--blue);
 }
 
+.nav-dropdown {
+    position: relative;
+}
+
+.nav-dropdown summary {
+    color: #657993;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 800;
+    list-style: none;
+    white-space: nowrap;
+}
+
+.nav-dropdown summary::-webkit-details-marker {
+    display: none;
+}
+
+.nav-dropdown summary::after {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin: 0 0 3px 8px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+}
+
+.nav-dropdown[open] summary,
+.nav-dropdown summary:hover {
+    color: var(--blue);
+}
+
+.nav-dropdown-menu {
+    position: absolute;
+    top: calc(100% + 14px);
+    left: 0;
+    z-index: 20;
+    min-width: 160px;
+    padding: 7px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 12px 30px rgba(26, 57, 91, 0.13);
+}
+
+.nav-dropdown-menu a {
+    display: block;
+    padding: 10px 11px;
+    border-radius: 8px;
+    font-size: 12px;
+}
+
+.nav-dropdown-menu a:hover {
+    background: #f3f7fd;
+}
+
 
 /* =========================================================
    COMMON
@@ -3344,6 +3401,99 @@ textarea.form-control {
     padding: 38px 0 70px;
 }
 
+.admin-management-card {
+    padding: 25px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 19px;
+    box-shadow: 0 12px 35px rgba(26, 57, 91, 0.05);
+}
+
+.admin-student-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 24px;
+    margin-bottom: 24px;
+}
+
+.admin-student-list {
+    display: grid;
+    gap: 14px;
+}
+
+.admin-student-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 0.9fr);
+    align-items: center;
+    gap: 22px;
+    padding: 18px;
+    border: 1px solid #e5ebf2;
+    border-radius: 13px;
+}
+
+.admin-student-details,
+.admin-delete-form {
+    display: grid;
+    gap: 7px;
+}
+
+.admin-student-details strong {
+    color: #183457;
+    font-size: 15px;
+}
+
+.admin-student-details span,
+.admin-delete-form label {
+    color: #788ca4;
+    font-size: 12px;
+}
+
+.admin-delete-controls {
+    display: flex;
+    gap: 9px;
+}
+
+.admin-delete-controls .form-control {
+    min-width: 0;
+}
+
+.btn-danger {
+    min-height: 46px;
+    padding: 0 16px;
+    border: 1px solid #d34444;
+    border-radius: 11px;
+    background: #d34444;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.btn-danger:hover {
+    background: #b83232;
+}
+
+.admin-notice {
+    margin-bottom: 18px;
+    padding: 13px 15px;
+    border: 1px solid #dce6f1;
+    border-radius: 11px;
+    color: #38536f;
+    font-size: 13px;
+}
+
+.admin-notice.success {
+    border-color: #b9e2c6;
+    background: #f0faf3;
+    color: #22623a;
+}
+
+.admin-notice.error {
+    border-color: #f0c4c4;
+    background: #fff6f6;
+    color: #9c2e2e;
+}
+
 .admin-page-head {
     display: flex;
     align-items: flex-end;
@@ -4768,6 +4918,25 @@ textarea.form-control {
 
     .review-fields {
         grid-template-columns: 1fr;
+    }
+
+    .admin-student-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 700px) {
+    .admin-student-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .nav-dropdown summary {
+        font-size: 10px;
+    }
+
+    .nav-dropdown-menu {
+        right: 0;
+        left: auto;
     }
 
     .review-fields .wide-field {

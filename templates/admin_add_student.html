@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}
+Add Student | Verixa Admin
+{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+    <div class="admin-page-head">
+        <div>
+            <div class="eyebrow">STUDENT REGISTRATION</div>
+            <h1>Add student</h1>
+            <p>Create a student account and save the trusted student and father names.</p>
+        </div>
+        <a class="back-link" href="{{ url_for('admin_dashboard') }}">Back to dashboard</a>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="admin-notice {{ category }}" role="status">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    {% if error %}
+        <div class="admin-notice error" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <section class="admin-management-card">
+        <form method="post" class="admin-student-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+            <div class="admin-student-form-grid">
+                <div class="form-group">
+                    <label for="usn">USN</label>
+                    <input class="form-control" id="usn" name="usn" value="{{ form_data.usn }}" maxlength="32" required>
+                </div>
+                <div class="form-group">
+                    <label for="name">Student name</label>
+                    <input class="form-control" id="name" name="name" value="{{ form_data.name }}" maxlength="120" required>
+                </div>
+                <div class="form-group">
+                    <label for="father_name">Father name</label>
+                    <input class="form-control" id="father_name" name="father_name" value="{{ form_data.father_name }}" maxlength="120" required>
+                </div>
+                <div class="form-group">
+                    <label for="dob">Date of birth</label>
+                    <input class="form-control" id="dob" name="dob" type="date" value="{{ form_data.dob }}" required>
+                </div>
+                <div class="form-group">
+                    <label for="email">Email</label>
+                    <input class="form-control" id="email" name="email" type="email" value="{{ form_data.email }}" maxlength="254" required>
+                </div>
+                <div class="form-group">
+                    <label for="phone">Phone</label>
+                    <input class="form-control" id="phone" name="phone" type="tel" value="{{ form_data.phone }}" maxlength="24" required>
+                </div>
+                <div class="form-group">
+                    <label for="course">Course</label>
+                    <input class="form-control" id="course" name="course" value="{{ form_data.course }}" maxlength="100" required>
+                </div>
+                <div class="form-group">
+                    <label for="branch">Branch</label>
+                    <input class="form-control" id="branch" name="branch" value="{{ form_data.branch }}" maxlength="120" required>
+                </div>
+                <div class="form-group">
+                    <label for="year">Year</label>
+                    <input class="form-control" id="year" name="year" value="{{ form_data.year }}" maxlength="40" required>
+                </div>
+                <div class="form-group">
+                    <label for="password">Initial password</label>
+                    <input class="form-control" id="password" name="password" type="password" minlength="8" autocomplete="new-password" required>
+                </div>
+            </div>
+
+            <button class="btn btn-primary" type="submit">Add student</button>
+        </form>
+    </section>
+</div>
+{% endblock %}

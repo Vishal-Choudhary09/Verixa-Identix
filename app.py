@@ -3,8 +3,10 @@ import sqlite3
 import uuid
 import json
 import re
+import secrets
 import time
 import threading
+import hmac
 
 from datetime import datetime, timedelta
 
@@ -16,12 +18,16 @@ from flask import (
     url_for,
     session,
     jsonify,
+    flash,
     send_from_directory,
     Response,
     stream_with_context
 )
 
-from werkzeug.security import check_password_hash
+from werkzeug.security import (
+    check_password_hash,
+    generate_password_hash,
+)
 from werkzeug.datastructures import FileStorage
 from werkzeug.utils import secure_filename
 
@@ -156,6 +162,25 @@ def student_logged_in():
 def admin_logged_in():
 
     return "admin_id" in session
+
+
+def _admin_student_form_token():
+    token = session.get("admin_student_form_token")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session["admin_student_form_token"] = token
+    return token
+
+
+def _valid_admin_student_form_token():
+    expected = session.get("admin_student_form_token")
+    submitted = request.form.get("csrf_token", "")
+    return bool(
+        isinstance(expected, str)
+        and expected
+        and submitted
+        and hmac.compare_digest(expected, submitted)
+    )
 
 
 def generate_verification_id(
@@ -2244,6 +2269,231 @@ def admin_dashboard():
         "admin_dashboard.html",
         stats=stats
     )
+
+
+@app.route("/admin/students/add", methods=["GET", "POST"])
+def admin_add_student():
+    if not admin_logged_in():
+        return redirect(url_for("admin_login"))
+
+    form_data = {
+        "usn": "",
+        "name": "",
+        "father_name": "",
+        "dob": "",
+        "email": "",
+        "phone": "",
+        "course": "",
+        "branch": "",
+        "year": "",
+    }
+
+    if request.method == "POST":
+        if not _valid_admin_student_form_token():
+            return render_template(
+                "admin_add_student.html",
+                form_data=form_data,
+                error="Your form session expired. Please try again.",
+                csrf_token=_admin_student_form_token(),
+            ), 400
+
+        form_data.update({
+            key: request.form.get(key, "").strip()
+            for key in form_data
+        })
+        form_data["usn"] = form_data["usn"].upper()
+        password = request.form.get("password", "")
+
+        required_fields = (
+            "usn",
+            "name",
+            "father_name",
+            "dob",
+            "email",
+            "phone",
+            "course",
+            "branch",
+            "year",
+        )
+        missing_fields = [
+            field.replace("_", " ")
+            for field in required_fields
+            if not form_data[field]
+        ]
+        if missing_fields:
+            error = "Complete all fields, including " + ", ".join(
+                missing_fields
+            ) + "."
+        elif len(password) < 8:
+            error = "Password must be at least 8 characters."
+        else:
+            try:
+                datetime.strptime(form_data["dob"], "%Y-%m-%d")
+            except ValueError:
+                error = "Enter a valid date of birth."
+            else:
+                error = None
+
+        if error is None:
+            db = get_db()
+            try:
+                db.execute(
+                    """
+                    INSERT INTO students (
+                        usn, name, father_name, dob, email, phone,
+                        course, branch, year, password_hash
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        form_data["usn"],
+                        form_data["name"],
+                        form_data["father_name"],
+                        form_data["dob"],
+                        form_data["email"],
+                        form_data["phone"],
+                        form_data["course"],
+                        form_data["branch"],
+                        form_data["year"],
+                        generate_password_hash(password),
+                    ),
+                )
+                db.commit()
+            except sqlite3.IntegrityError:
+                db.rollback()
+                error = (
+                    "A student with this USN already exists."
+                )
+            finally:
+                db.close()
+
+            if error is None:
+                flash(
+                    "Student " + form_data["usn"] + " added.",
+                    "success",
+                )
+                return redirect(url_for("admin_add_student"))
+
+        return render_template(
+            "admin_add_student.html",
+            form_data=form_data,
+            error=error,
+            csrf_token=_admin_student_form_token(),
+        ), 400 if error.startswith("Your form") else 200
+
+    return render_template(
+        "admin_add_student.html",
+        form_data=form_data,
+        error=None,
+        csrf_token=_admin_student_form_token(),
+    )
+
+
+@app.route("/admin/students/delete", methods=["GET", "POST"])
+def admin_delete_student():
+    if not admin_logged_in():
+        return redirect(url_for("admin_login"))
+
+    error = None
+    if request.method == "POST":
+        if not _valid_admin_student_form_token():
+            error = "Your form session expired. Please try again."
+        else:
+            usn = request.form.get("usn", "").strip().upper()
+            confirmation = (
+                request.form.get("confirm_usn", "").strip().upper()
+            )
+            if not usn:
+                error = "Select a student to delete."
+            elif confirmation != usn:
+                error = "Type the student's USN to confirm deletion."
+            else:
+                db = get_db()
+                try:
+                    student = db.execute(
+                        "SELECT id FROM students WHERE usn = ?",
+                        (usn,),
+                    ).fetchone()
+                    if student is None:
+                        error = "No student found with that USN."
+                    else:
+                        filenames = [
+                            row["filename"]
+                            for row in db.execute(
+                                """
+                                SELECT d.filename
+                                FROM verifications v
+                                JOIN documents d
+                                  ON d.verification_id = v.id
+                                WHERE v.student_id = ?
+                                """,
+                                (student["id"],),
+                            ).fetchall()
+                        ]
+                        db.execute(
+                            "DELETE FROM students WHERE id = ?",
+                            (student["id"],),
+                        )
+                        db.commit()
+                finally:
+                    db.close()
+
+                if error is None:
+                    failed_file_cleanup = False
+                    upload_root = os.path.abspath(UPLOAD_FOLDER)
+                    for filename in filenames:
+                        if (
+                            not filename
+                            or os.path.basename(filename) != filename
+                        ):
+                            continue
+                        file_path = os.path.abspath(
+                            os.path.join(upload_root, filename)
+                        )
+                        if os.path.commonpath(
+                            [upload_root, file_path]
+                        ) != upload_root:
+                            continue
+                        try:
+                            os.remove(file_path)
+                        except FileNotFoundError:
+                            pass
+                        except OSError:
+                            failed_file_cleanup = True
+                            app.logger.exception(
+                                "Could not remove deleted student's file %s",
+                                filename,
+                            )
+
+                    flash(
+                        "Student " + usn + " and related records deleted.",
+                        "success",
+                    )
+                    if failed_file_cleanup:
+                        flash(
+                            "Some uploaded files could not be removed.",
+                            "error",
+                        )
+                    return redirect(url_for("admin_delete_student"))
+
+    db = get_db()
+    try:
+        students = db.execute(
+            """
+            SELECT usn, name, father_name, course, branch, year
+            FROM students
+            ORDER BY name COLLATE NOCASE, usn
+            """
+        ).fetchall()
+    finally:
+        db.close()
+
+    return render_template(
+        "admin_delete_student.html",
+        students=students,
+        error=error,
+        csrf_token=_admin_student_form_token(),
+    ), 400 if error == "Your form session expired. Please try again." else 200
 
 
 # =========================================================

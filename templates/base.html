@@ -32,7 +32,7 @@
         href="{{ url_for(
             'static',
             filename='css/style.css',
-            v='7'
+            v='8'
         ) }}"
     >
 
@@ -165,6 +165,23 @@
                 Admissions
             </a>
 
+            <details class="nav-dropdown">
+                <summary>STUDENT REGISTRATION</summary>
+                <div class="nav-dropdown-menu">
+                    <a
+                        href="{{ url_for('admin_add_student') }}"
+                        class="{% if request.endpoint == 'admin_add_student' %}active{% endif %}"
+                    >
+                        Add Student
+                    </a>
+                    <a
+                        href="{{ url_for('admin_delete_student') }}"
+                        class="{% if request.endpoint == 'admin_delete_student' %}active{% endif %}"
+                    >
+                        Delete Student
+                    </a>
+                </div>
+            </details>
 
             <a
                 href="{{ url_for('admin_logout') }}"

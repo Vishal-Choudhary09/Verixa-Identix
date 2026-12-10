@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}
+Delete Student | Verixa Admin
+{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+    <div class="admin-page-head">
+        <div>
+            <div class="eyebrow">STUDENT REGISTRATION</div>
+            <h1>Delete student</h1>
+            <p>Deleting a student also removes their verification records and uploaded documents.</p>
+        </div>
+        <a class="back-link" href="{{ url_for('admin_dashboard') }}">Back to dashboard</a>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="admin-notice {{ category }}" role="status">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    {% if error %}
+        <div class="admin-notice error" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <section class="admin-management-card">
+        {% if students %}
+            <div class="admin-student-list">
+                {% for student in students %}
+                    <article class="admin-student-row">
+                        <div class="admin-student-details">
+                            <strong>{{ student.name }}</strong>
+                            <span>{{ student.usn }} · {{ student.course }} / {{ student.branch }}</span>
+                            <span>Father: {{ student.father_name or "Not recorded" }} · {{ student.year }}</span>
+                        </div>
+                        <form method="post" class="admin-delete-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="usn" value="{{ student.usn }}">
+                            <label for="confirm-{{ loop.index }}">Type {{ student.usn }} to confirm</label>
+                            <div class="admin-delete-controls">
+                                <input
+                                    class="form-control"
+                                    id="confirm-{{ loop.index }}"
+                                    name="confirm_usn"
+                                    autocomplete="off"
+                                    required
+                                >
+                                <button class="btn btn-danger" type="submit">Delete</button>
+                            </div>
+                        </form>
+                    </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="muted">No students are registered yet.</p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

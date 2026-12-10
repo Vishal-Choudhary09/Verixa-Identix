@@ -438,6 +438,16 @@ def _markcard_identity_matches(comparisons):
 # HOME
 # =========================================================
 
+@app.route("/health")
+def health_check():
+
+    db = get_db()
+    db.execute("SELECT 1")
+    db.close()
+
+    return "OK", 200
+
+
 @app.route("/")
 def index():
 

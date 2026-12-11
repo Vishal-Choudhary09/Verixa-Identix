@@ -288,29 +288,6 @@ _RAPIDOCR_INSTANCE = None
 
 
 def _ocr_image_text(image, pytesseract_module=None, config=None):
-    global _RAPIDOCR_INSTANCE
-    try:
-        if _RAPIDOCR_INSTANCE is None:
-            from rapidocr_onnxruntime import RapidOCR
-
-            _RAPIDOCR_INSTANCE = RapidOCR()
-
-        import numpy as np
-
-        result, _elapsed = _RAPIDOCR_INSTANCE(
-            np.array(image.convert("RGB"))
-        )
-        if result:
-            rapid_text = "\n".join(
-                item[1]
-                for item in result
-                if len(item) > 1 and item[1].strip()
-            )
-            if rapid_text.strip():
-                return rapid_text
-    except Exception:
-        pass
-
     if pytesseract_module is None:
         import pytesseract
 

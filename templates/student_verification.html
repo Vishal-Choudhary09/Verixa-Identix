@@ -737,6 +737,9 @@ Verification | Identix
                         accept=".pdf,.png,.jpg,.jpeg"
                         required
                     >
+                    <input type="hidden" id="id_card_ocr_name" name="id_card_ocr_name">
+                    <input type="hidden" id="id_card_ocr_usn" name="id_card_ocr_usn">
+                    <input type="hidden" id="id_card_ocr_text" name="id_card_ocr_text">
 
                 </div>
 
@@ -780,9 +783,38 @@ Verification | Identix
 <script>
 (function () {
     const maxRequestSize = 2 * 1024 * 1024;
+    const verificationScript = document.createElement("script");
+    verificationScript.src =
+        "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    verificationScript.defer = true;
+    document.head.appendChild(verificationScript);
+
+    function extractUsn(text) {
+        const match = text.toUpperCase().match(
+            /\b[1-9]\s*[A-Z]{2,3}\s*\d{2}\s*[A-Z]{2,3}\s*\d{2,4}\b/
+        );
+        return match ? match[0].replace(/\s+/g, "") : "";
+    }
+
+    function extractName(text) {
+        const lines = text.split(/\r?\n/).map(function (line) {
+            return line.trim();
+        }).filter(Boolean);
+        const labeled = lines.find(function (line) {
+            return /(?:student\s+name|name\s+of\s+student|name)\s*[:\-]/i.test(line);
+        });
+        return labeled
+            ? labeled.replace(
+                /^(?:student\s+name|name\s+of\s+student|name)\s*[:\-]?\s*/i,
+                ""
+            ).trim()
+            : "";
+    }
 
     document.querySelectorAll(".verification-form-card").forEach(function (form) {
-        form.addEventListener("submit", function (event) {
+        form.addEventListener("submit", async function (event) {
+            event.preventDefault();
+
             let totalSize = 0;
 
             form.querySelectorAll('input[type="file"]').forEach(function (input) {
@@ -792,11 +824,62 @@ Verification | Identix
             });
 
             if (totalSize > maxRequestSize) {
-                event.preventDefault();
                 window.alert(
                     "The upload is too large for this hosting platform. " +
                     "Keep all selected files below 2 MB in total and try again."
                 );
+                return;
+            }
+
+            const idCard = form.querySelector("#id_card");
+            if (
+                idCard &&
+                idCard.files &&
+                idCard.files.length &&
+                !/\.pdf$/i.test(idCard.files[0].name) &&
+                !form.dataset.ocrSubmitted
+            ) {
+                if (!window.Tesseract) {
+                    window.alert(
+                        "Browser OCR could not load. Upload a searchable PDF or refresh and try again."
+                    );
+                    return;
+                }
+
+                const submitButton = form.querySelector('button[type="submit"]');
+                if (submitButton) {
+                    submitButton.disabled = true;
+                    submitButton.textContent = "Reading ID card...";
+                }
+
+                try {
+                    const worker = await window.Tesseract.createWorker("eng");
+                    const result = await worker.recognize(idCard.files[0]);
+                    await worker.terminate();
+
+                    const text = result.data.text || "";
+                    document.getElementById("id_card_ocr_name").value =
+                        extractName(text);
+                    document.getElementById("id_card_ocr_usn").value =
+                        extractUsn(text);
+                    document.getElementById("id_card_ocr_text").value =
+                        text;
+                    form.dataset.ocrSubmitted = "1";
+
+                    if (submitButton) {
+                        submitButton.disabled = false;
+                        submitButton.textContent = "Submit for Review →";
+                    }
+                    form.submit();
+                } catch (_error) {
+                    if (submitButton) {
+                        submitButton.disabled = false;
+                        submitButton.textContent = "Submit for Review →";
+                    }
+                    window.alert(
+                        "Browser OCR could not read this ID card. Upload a clearer image or searchable PDF."
+                    );
+                }
             }
         });
     });

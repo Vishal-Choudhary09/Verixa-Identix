@@ -4,5 +4,3 @@ Pillow>=11,<13
 PyMuPDF>=1.24,<2
 pytesseract>=0.3.13,<0.4
 psycopg[binary]>=3.2,<4
-rapidocr-onnxruntime>=1.2,<2
-# Optional on local Windows; RapidOCR is used automatically on serverless hosts.

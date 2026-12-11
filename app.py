@@ -1988,8 +1988,21 @@ def student_verification():
         markcard_ocr_results.append(ocr_result)
 
 
-    id_card_ocr_result = read_student_id(id_card)
-    error_type = id_card_ocr_result.pop("error_type", None)
+    browser_ocr_name = request.form.get("id_card_ocr_name", "").strip()
+    browser_ocr_usn = request.form.get("id_card_ocr_usn", "").strip().upper()
+
+    if browser_ocr_name and browser_ocr_usn:
+        id_card_ocr_result = {
+            "name": browser_ocr_name,
+            "usn": browser_ocr_usn,
+            "ocr_status": "READ",
+            "error": None,
+        }
+        error_type = None
+    else:
+        id_card_ocr_result = read_student_id(id_card)
+        error_type = id_card_ocr_result.pop("error_type", None)
+
     if error_type:
         app.logger.warning("Student ID OCR failed (%s).", error_type)
 

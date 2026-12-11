@@ -77,10 +77,10 @@ app.permanent_session_lifetime = timedelta(
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 
 app.config["MAX_CONTENT_LENGTH"] = (
-    4 * 1024 * 1024
+    2 * 1024 * 1024
 )
 
-MAX_UPLOAD_REQUEST_SIZE = 4 * 1024 * 1024
+MAX_UPLOAD_REQUEST_SIZE = 2 * 1024 * 1024
 
 os.makedirs(
     UPLOAD_FOLDER,
@@ -91,7 +91,7 @@ os.makedirs(
 @app.errorhandler(RequestEntityTooLarge)
 def handle_request_too_large(_error):
     return (
-        "The upload is too large. Keep the complete request below 4 MB.",
+        "The upload is too large. Keep the complete request below 2 MB.",
         413
     )
 
@@ -1327,7 +1327,7 @@ def student_verification():
     ):
         db.close()
         return (
-            "The upload is too large. Keep the complete request below 4 MB "
+            "The upload is too large. Keep the complete request below 2 MB "
             "and upload fewer/smaller files.",
             413
         )

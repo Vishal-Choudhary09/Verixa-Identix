@@ -858,14 +858,18 @@ Verification | Identix
                 !/\.pdf$/i.test(idCard.files[0].name) &&
                 !form.dataset.ocrSubmitted
             ) {
+                const submitButton = form.querySelector('button[type="submit"]');
+
                 if (!window.Tesseract) {
-                    window.alert(
-                        "Browser OCR could not load. Upload a searchable PDF or refresh and try again."
-                    );
+                    form.dataset.ocrSubmitted = "1";
+                    if (submitButton) {
+                        submitButton.disabled = false;
+                        submitButton.textContent = "Submit for Review →";
+                    }
+                    form.submit();
                     return;
                 }
 
-                const submitButton = form.querySelector('button[type="submit"]');
                 if (submitButton) {
                     submitButton.disabled = true;
                     submitButton.textContent = "Reading ID card...";
@@ -895,9 +899,8 @@ Verification | Identix
                         submitButton.disabled = false;
                         submitButton.textContent = "Submit for Review →";
                     }
-                    window.alert(
-                        "Browser OCR could not read this ID card. Upload a clearer image or searchable PDF."
-                    );
+                    form.dataset.ocrSubmitted = "1";
+                    form.submit();
                 }
             }
         });

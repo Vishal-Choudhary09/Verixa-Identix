@@ -2004,6 +2004,7 @@ def student_verification():
             "usn": browser_ocr_usn,
             "ocr_status": "READ",
             "error": None,
+            "ocr_text": browser_ocr_text,
         }
         error_type = None
     else:
@@ -2028,6 +2029,11 @@ def student_verification():
     if not id_card_ocr_result.get("name") or not id_card_ocr_result.get("usn"):
         app.logger.warning(
             "Student ID OCR could not detect name and USN; sending request for manual admin review."
+        )
+        id_card_ocr_result["ocr_text"] = browser_ocr_text or id_card_ocr_result.get("ocr_text", "")
+        id_card_ocr_result["error"] = (
+            "OCR could not detect both name and USN. "
+            "Please verify the uploaded ID card manually."
         )
         ocr_name = None
         ocr_usn = None

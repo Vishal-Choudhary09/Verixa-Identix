@@ -666,6 +666,13 @@ Review Application | Identix
                             </p>
                         {% endif %}
 
+                        {% if ocr['ocr_text'] %}
+                            <details class="ocr-text-details">
+                                <summary>View detected OCR text</summary>
+                                <pre>{{ ocr['ocr_text'] }}</pre>
+                            </details>
+                        {% endif %}
+
                         <div class="ocr-result-grid">
 
                             <div>

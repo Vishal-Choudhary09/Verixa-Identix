@@ -401,11 +401,7 @@ Review Application | Identix
                             rel="noopener noreferrer"
                             class="document-view-link"
                         >
-                            {% if document['doc_type'] == 'ID_CARD' %}
-                                Preview and verify ID card →
-                            {% else %}
-                                Open document →
-                            {% endif %}
+                            Open document →
                         </a>
 
                     </div>
@@ -639,11 +635,7 @@ Review Application | Identix
                     rel="noopener noreferrer"
                     class="document-view-link"
                 >
-                    {% if document['doc_type'] == 'ID_CARD' %}
-                        Preview and verify ID card →
-                    {% else %}
-                        Open document →
-                    {% endif %}
+                    Open document →
                 </a>
 
             </div>
@@ -977,25 +969,6 @@ Review Application | Identix
             ) }}"
         >
 
-            {% if verification['purpose'] == 'HIGHER_SEMESTER_ADMISSION'
-                  and verification['match_status'] == 'NOT_DETECTED' %}
-            <div class="form-group manual-id-verification">
-                <label>
-                    <input
-                        type="checkbox"
-                        id="manual_id_verified"
-                        name="manual_id_verified"
-                        value="yes"
-                    >
-                    I opened the uploaded ID card and verified that the name
-                    and USN match this application.
-                </label>
-                <small class="field-help">
-                    Required before approving an admission with an OCR not-detected status.
-                </small>
-            </div>
-            {% endif %}
-
             <div class="decision-grid">
 
                 <div class="form-group">
@@ -1148,13 +1121,5 @@ Review Application | Identix
 
 </div>
 
-
-<script
-    src="{{ url_for(
-        'static',
-        filename='js/admin-review.js',
-        v='7'
-    ) }}"
-></script>
 
 {% endblock %}

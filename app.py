@@ -2026,26 +2026,29 @@ def student_verification():
             )
 
     if not id_card_ocr_result.get("name") or not id_card_ocr_result.get("usn"):
-        return render_admission_upload_error(
-            "ID CARD ERROR: Could not read both the student name and USN. Upload a clear ID card showing both details.",
+        app.logger.warning(
+            "Student ID OCR could not detect name and USN; sending request for manual admin review."
         )
-
-    id_card_ocr_result["comparisons"] = _identity_comparisons(
-        id_card_ocr_result,
-        student,
-        {
-            "name": submitted_name,
-            "usn": submitted_usn,
-        },
-    )
-    if not _identity_matches(id_card_ocr_result["comparisons"]):
-        return render_admission_upload_error(
-            "ID CARD MISMATCH: The name or USN does not match the student record and application. Upload the correct student's ID card.",
+        ocr_name = None
+        ocr_usn = None
+        match_status = "NOT_DETECTED"
+    else:
+        id_card_ocr_result["comparisons"] = _identity_comparisons(
+            id_card_ocr_result,
+            student,
+            {
+                "name": submitted_name,
+                "usn": submitted_usn,
+            },
         )
+        if not _identity_matches(id_card_ocr_result["comparisons"]):
+            return render_admission_upload_error(
+                "ID CARD MISMATCH: The name or USN does not match the student record and application. Upload the correct student's ID card.",
+            )
 
-    ocr_name = id_card_ocr_result["name"]
-    ocr_usn = id_card_ocr_result["usn"]
-    match_status = "MATCH"
+        ocr_name = id_card_ocr_result["name"]
+        ocr_usn = id_card_ocr_result["usn"]
+        match_status = "MATCH"
 
 
     # =====================================================

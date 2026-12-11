@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block title %}
+Student Registration | Identix
+{% endblock %}
+
+{% block content %}
+
+<div class="auth-page student-register-page">
+    <div class="auth-card registration-auth-card">
+        <div class="auth-mark">S</div>
+        <div class="eyebrow">STUDENT PORTAL</div>
+        <h1>Create student account</h1>
+        <p class="auth-subtitle">
+            Submit your details for admin approval.
+        </p>
+
+        {% if message %}
+            <div class="alert {% if message_type == 'error' %}alert-error{% else %}alert-success{% endif %}">
+                {{ message }}
+            </div>
+        {% endif %}
+
+        <form method="POST" class="registration-form student-public-registration-form">
+            <div class="form-group">
+                <label for="usn">USN</label>
+                <input id="usn" name="usn" class="form-control" placeholder="1BI23CS001" required>
+            </div>
+
+            <div class="form-group">
+                <label for="name">Full name</label>
+                <input id="name" name="name" class="form-control" placeholder="Student name" required>
+            </div>
+
+            <div class="form-group">
+                <label for="parent_name">Father/Mother name</label>
+                <input id="parent_name" name="parent_name" class="form-control" required>
+            </div>
+
+            <div class="form-group">
+                <label for="dob">Date of birth</label>
+                <input id="dob" name="dob" type="date" class="form-control" required>
+            </div>
+
+            <div class="form-group">
+                <label for="email">Email</label>
+                <input id="email" name="email" type="email" class="form-control" required>
+            </div>
+
+            <div class="form-group">
+                <label for="phone">Phone</label>
+                <input id="phone" name="phone" type="tel" class="form-control" required>
+            </div>
+
+            <div class="form-group">
+                <label for="course">Course</label>
+                <input id="course" name="course" class="form-control" placeholder="B.E." required>
+            </div>
+
+            <div class="form-group">
+                <label for="branch">Branch</label>
+                <input id="branch" name="branch" class="form-control" placeholder="CSE" required>
+            </div>
+
+            <div class="form-group">
+                <label for="year">Year</label>
+                <input id="year" name="year" class="form-control" placeholder="3" required>
+            </div>
+
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" class="form-control" minlength="6" required>
+            </div>
+
+            <div class="form-group">
+                <label for="confirm_password">Confirm password</label>
+                <input id="confirm_password" name="confirm_password" type="password" class="form-control" minlength="6" required>
+            </div>
+
+            <button type="submit" class="btn btn-primary registration-submit">
+                Register for approval
+            </button>
+        </form>
+
+        <a href="{{ url_for('student_login') }}" class="back-link centered-link">
+            ← Back to student login
+        </a>
+    </div>
+</div>
+
+{% endblock %}

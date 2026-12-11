@@ -40,6 +40,28 @@ Admin Dashboard | Verixa
 
     <section class="admin-stats">
 
+        <div class="admin-stat-card highlight">
+
+            <span>Student approvals</span>
+
+            <strong>
+                {{ stats.student_pending }}
+            </strong>
+
+            <small>
+                Registrations awaiting approval
+            </small>
+
+            <a
+                href="{{ url_for('admin_students') }}"
+                class="admin-primary-action"
+            >
+                Review students
+                <span>→</span>
+            </a>
+
+        </div>
+
         <div class="admin-stat-card">
 
             <span>Total requests</span>

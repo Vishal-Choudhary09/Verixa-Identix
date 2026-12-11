@@ -121,7 +121,8 @@ Student Registration | Verixa
                     <thead>
                         <tr>
                             <th>Student</th>
-                            <th>Course</th>
+                            <th>Contact</th>
+                            <th>Academic</th>
                             <th>Status</th>
                             <th>Action</th>
                         </tr>
@@ -134,11 +135,49 @@ Student Registration | Verixa
                                 <span>{{ student.usn }}</span>
                                 <span>{{ student.parent_name or 'Father/Mother name not provided' }}</span>
                             </td>
-                            <td>{{ student.course }} · {{ student.branch }} · Year {{ student.year }}</td>
                             <td>
-                                <span class="student-status">{{ student.status }}</span>
+                                <span>{{ student.email or 'Email not provided' }}</span>
+                                <span>{{ student.phone or 'Phone not provided' }}</span>
                             </td>
                             <td>
+                                <span>{{ student.course }} · {{ student.branch }}</span>
+                                <span>Year {{ student.year }}</span>
+                                <span>DOB: {{ student.dob or 'Not provided' }}</span>
+                            </td>
+                            <td>
+                                <span class="student-status student-status-{{ student.status|lower }}">{{ student.status }}</span>
+                            </td>
+                            <td>
+                                <button
+                                    type="button"
+                                    class="student-preview-button"
+                                    data-name="{{ student.name }}"
+                                    data-usn="{{ student.usn }}"
+                                    data-parent="{{ student.parent_name or 'Not provided' }}"
+                                    data-dob="{{ student.dob or 'Not provided' }}"
+                                    data-email="{{ student.email or 'Not provided' }}"
+                                    data-phone="{{ student.phone or 'Not provided' }}"
+                                    data-course="{{ student.course }}"
+                                    data-branch="{{ student.branch }}"
+                                    data-year="{{ student.year }}"
+                                    data-status="{{ student.status }}"
+                                >
+                                    Preview
+                                </button>
+                                {% if student.status == 'PENDING' %}
+                                <div class="student-approval-actions">
+                                    <form method="POST">
+                                        <input type="hidden" name="action" value="approve">
+                                        <input type="hidden" name="student_usn" value="{{ student.usn }}">
+                                        <button type="submit" class="student-approve-button">Approve</button>
+                                    </form>
+                                    <form method="POST">
+                                        <input type="hidden" name="action" value="reject">
+                                        <input type="hidden" name="student_usn" value="{{ student.usn }}">
+                                        <button type="submit" class="student-reject-button">Reject</button>
+                                    </form>
+                                </div>
+                                {% else %}
                                 <button
                                     type="button"
                                     class="student-delete-button"
@@ -147,11 +186,12 @@ Student Registration | Verixa
                                 >
                                     Delete
                                 </button>
+                                {% endif %}
                             </td>
                         </tr>
                         {% else %}
                         <tr>
-                            <td colspan="4" class="student-empty">No students registered.</td>
+                            <td colspan="5" class="student-empty">No students registered.</td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -182,6 +222,45 @@ Student Registration | Verixa
 
 </div>
 
+<div id="student-preview-modal" class="student-preview-modal" hidden>
+    <div class="student-preview-backdrop"></div>
+    <article class="student-preview-card" role="dialog" aria-modal="true" aria-labelledby="student-preview-title">
+        <div class="student-preview-heading">
+            <div>
+                <div class="eyebrow">REGISTRATION REQUEST</div>
+                <h2 id="student-preview-title">Student details</h2>
+            </div>
+            <button type="button" id="student-preview-close" class="student-preview-close" aria-label="Close preview">×</button>
+        </div>
+
+        <dl class="student-preview-grid">
+            <div><dt>USN</dt><dd id="preview-usn"></dd></div>
+            <div><dt>Full name</dt><dd id="preview-name"></dd></div>
+            <div><dt>Father/Mother name</dt><dd id="preview-parent"></dd></div>
+            <div><dt>Date of birth</dt><dd id="preview-dob"></dd></div>
+            <div><dt>Email</dt><dd id="preview-email"></dd></div>
+            <div><dt>Phone</dt><dd id="preview-phone"></dd></div>
+            <div><dt>Course</dt><dd id="preview-course"></dd></div>
+            <div><dt>Branch</dt><dd id="preview-branch"></dd></div>
+            <div><dt>Year</dt><dd id="preview-year"></dd></div>
+            <div><dt>Status</dt><dd id="preview-status"></dd></div>
+        </dl>
+
+        <div id="preview-approval-actions" class="student-preview-actions">
+            <form method="POST">
+                <input type="hidden" name="action" value="approve">
+                <input type="hidden" name="student_usn" id="preview-approve-usn">
+                <button type="submit" class="btn btn-primary">Approve login</button>
+            </form>
+            <form method="POST">
+                <input type="hidden" name="action" value="reject">
+                <input type="hidden" name="student_usn" id="preview-reject-usn">
+                <button type="submit" class="btn btn-danger">Reject</button>
+            </form>
+        </div>
+    </article>
+</div>
+
 <script>
 const searchInput = document.getElementById("student-search");
 const deleteForm = document.getElementById("delete-student-form");
@@ -194,6 +273,47 @@ searchInput.addEventListener("input", function () {
     document.querySelectorAll("#student-table-body tr[data-search]").forEach(function (row) {
         row.hidden = !row.dataset.search.toLowerCase().includes(query);
     });
+});
+
+const previewModal = document.getElementById("student-preview-modal");
+const previewClose = document.getElementById("student-preview-close");
+
+function closeStudentPreview() {
+    previewModal.hidden = true;
+    document.body.classList.remove("preview-open");
+}
+
+document.querySelectorAll(".student-preview-button").forEach(function (button) {
+    button.addEventListener("click", function () {
+        const fields = [
+            "name", "usn", "parent", "dob", "email",
+            "phone", "course", "branch", "year", "status"
+        ];
+        fields.forEach(function (field) {
+            document.getElementById("preview-" + field).textContent =
+                button.dataset[field];
+        });
+
+        const status = button.dataset.status;
+        const approvalActions = document.getElementById("preview-approval-actions");
+        approvalActions.hidden = status !== "PENDING";
+
+        if (status === "PENDING") {
+            document.getElementById("preview-approve-usn").value = button.dataset.usn;
+            document.getElementById("preview-reject-usn").value = button.dataset.usn;
+        }
+
+        previewModal.hidden = false;
+        document.body.classList.add("preview-open");
+    });
+});
+
+previewClose.addEventListener("click", closeStudentPreview);
+previewModal.querySelector(".student-preview-backdrop").addEventListener("click", closeStudentPreview);
+document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && !previewModal.hidden) {
+        closeStudentPreview();
+    }
 });
 
 document.querySelectorAll(".student-delete-button").forEach(function (button) {

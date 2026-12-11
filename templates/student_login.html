@@ -86,6 +86,12 @@ Student Login | Identix
 
         </form>
 
+        <div class="auth-register-link">
+            <span>New student?</span>
+            <a href="{{ url_for('student_register') }}">
+                Register for approval
+            </a>
+        </div>
 
         <a
             href="{{ url_for('index') }}"

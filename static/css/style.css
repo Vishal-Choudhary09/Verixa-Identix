@@ -577,6 +577,29 @@ a {
         18px;
 }
 
+.auth-register-link {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin: 18px 0 12px;
+    color: var(--text-light);
+    font-size: 14px;
+}
+
+.auth-register-link a {
+    color: var(--blue);
+    font-weight: 800;
+    text-decoration: none;
+}
+
+.student-register-page {
+    align-items: start;
+}
+
+.registration-auth-card {
+    width: min(620px, 100%);
+}
+
 
 /* =========================================================
    FORMS
@@ -4940,6 +4963,162 @@ textarea.form-control {
     background: #edf8f1;
     color: #39805a !important;
     font-weight: 800;
+}
+
+.student-status-pending {
+    background: #fff5df;
+    color: #986a18 !important;
+}
+
+.student-status-rejected {
+    background: #fff0f0;
+    color: #b53d3d !important;
+}
+
+.student-preview-button {
+    border: 1px solid #cad7e7;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #3265cf;
+    padding: 7px 10px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 800;
+    margin-bottom: 6px;
+}
+
+.student-approval-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.student-approve-button,
+.student-reject-button {
+    border: 0;
+    border-radius: 8px;
+    padding: 7px 10px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.student-approve-button {
+    background: #eaf6ef;
+    color: #2f7850;
+}
+
+.student-reject-button {
+    background: #fff0f0;
+    color: #b53d3d;
+}
+
+.preview-open {
+    overflow: hidden;
+}
+
+.student-preview-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+}
+
+.student-preview-modal[hidden] {
+    display: none;
+}
+
+.student-preview-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 29, 54, 0.48);
+}
+
+.student-preview-card {
+    position: relative;
+    width: min(620px, 100%);
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: 0 24px 70px rgba(12, 35, 67, 0.22);
+    padding: 24px;
+}
+
+.student-preview-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    margin-bottom: 18px;
+}
+
+.student-preview-heading h2 {
+    margin: 6px 0 0;
+    color: #112a4c;
+}
+
+.student-preview-close {
+    width: 34px;
+    height: 34px;
+    border: 1px solid #dae3ee;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #627890;
+    cursor: pointer;
+    font-size: 21px;
+}
+
+.student-preview-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 0;
+}
+
+.student-preview-grid div {
+    border: 1px solid #e6edf5;
+    border-radius: 10px;
+    background: #f9fbfd;
+    padding: 11px 12px;
+}
+
+.student-preview-grid dt {
+    color: #7a8da3;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-weight: 800;
+}
+
+.student-preview-grid dd {
+    margin: 5px 0 0;
+    color: #183457;
+    font-size: 13px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.student-preview-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+@media (max-width: 620px) {
+    .student-preview-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .student-preview-actions {
+        flex-direction: column;
+    }
+
+    .student-preview-actions form,
+    .student-preview-actions .btn {
+        width: 100%;
+    }
 }
 
 .student-delete-button {

@@ -544,6 +544,29 @@ def student_login():
                 password
             )
         ):
+            if student["status"] == "PENDING":
+                error = "Your registration is awaiting admin approval."
+                db.close()
+                return render_template(
+                    "student_login.html",
+                    error=error
+                )
+
+            if student["status"] == "REJECTED":
+                error = "Your registration was rejected. Contact the administrator."
+                db.close()
+                return render_template(
+                    "student_login.html",
+                    error=error
+                )
+
+            if student["status"] != "ACTIVE":
+                error = "Your student account is not active."
+                db.close()
+                return render_template(
+                    "student_login.html",
+                    error=error
+                )
 
             # IMPORTANT:
             # Do NOT session.clear().
@@ -568,6 +591,87 @@ def student_login():
     return render_template(
         "student_login.html",
         error=error
+    )
+
+
+# =========================================================
+# STUDENT REGISTRATION
+# =========================================================
+
+@app.route(
+    "/student/register",
+    methods=["GET", "POST"]
+)
+def student_register():
+
+    if student_logged_in():
+        return redirect(url_for("student_dashboard"))
+
+    message = None
+    message_type = "success"
+
+    if request.method == "POST":
+        usn = request.form.get("usn", "").strip().upper()
+        name = request.form.get("name", "").strip()
+        parent_name = request.form.get("parent_name", "").strip()
+        dob = request.form.get("dob", "").strip()
+        email = request.form.get("email", "").strip()
+        phone = request.form.get("phone", "").strip()
+        course = request.form.get("course", "").strip()
+        branch = request.form.get("branch", "").strip()
+        year = request.form.get("year", "").strip()
+        password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
+
+        required_fields = [
+            usn, name, parent_name, dob, email,
+            phone, course, branch, year, password
+        ]
+
+        db = get_db()
+
+        if not all(required_fields):
+            message = "Please complete every registration field."
+            message_type = "error"
+        elif password != confirm_password:
+            message = "Passwords do not match."
+            message_type = "error"
+        elif len(password) < 6:
+            message = "Password must contain at least 6 characters."
+            message_type = "error"
+        elif db.execute(
+            "SELECT 1 FROM students WHERE usn = ?",
+            (usn,)
+        ).fetchone():
+            message = f"USN {usn} is already registered or awaiting approval."
+            message_type = "error"
+        else:
+            db.execute(
+                """
+                INSERT INTO students
+                    (
+                        usn, name, parent_name, dob, email, phone,
+                        course, branch, year, password_hash, status
+                    )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
+                """,
+                (
+                    usn, name, parent_name, dob, email, phone,
+                    course, branch, year, generate_password_hash(password)
+                )
+            )
+            db.commit()
+            message = (
+                "Registration sent successfully. "
+                "Please wait for admin approval before signing in."
+            )
+
+        db.close()
+
+    return render_template(
+        "student_register.html",
+        message=message,
+        message_type=message_type
     )
 
 
@@ -2268,6 +2372,14 @@ def admin_dashboard():
         """
     ).fetchone()[0]
 
+    stats["student_pending"] = db.execute(
+        """
+        SELECT COUNT(*)
+        FROM students
+        WHERE status = 'PENDING'
+        """
+    ).fetchone()[0]
+
 
     db.close()
 
@@ -2479,6 +2591,49 @@ def admin_students():
                 message = (
                     f"Student {name} ({usn}) added successfully."
                 )
+
+
+        elif action in ("approve", "reject"):
+
+            usn = request.form.get(
+                "student_usn",
+                ""
+            ).strip().upper()
+
+            student = db.execute(
+                """
+                SELECT id, name, status
+                FROM students
+                WHERE usn = ?
+                """,
+                (usn,)
+            ).fetchone()
+
+            if student is None:
+                message = f"No student found with USN {usn}."
+                message_type = "error"
+            elif student["status"] != "PENDING":
+                message = f"{usn} is not awaiting approval."
+                message_type = "error"
+            else:
+                new_status = (
+                    "ACTIVE" if action == "approve" else "REJECTED"
+                )
+                db.execute(
+                    "UPDATE students SET status = ? WHERE id = ?",
+                    (new_status, student["id"])
+                )
+                db.commit()
+
+                if action == "approve":
+                    message = (
+                        f"Student {student['name']} ({usn}) approved "
+                        "and can now sign in."
+                    )
+                else:
+                    message = (
+                        f"Student {student['name']} ({usn}) registration rejected."
+                    )
 
 
         elif action == "delete":

@@ -341,7 +341,7 @@ Verification | Identix
                             </strong>
 
                             <span>
-                                Karnataka SSP acknowledgement PDF only · Maximum 20 MB
+                                Karnataka SSP acknowledgement PDF only · Maximum 4 MB total upload
                             </span>
 
                         </div>
@@ -776,5 +776,31 @@ Verification | Identix
     {% endif %}
 
 </div>
+
+<script>
+(function () {
+    const maxRequestSize = 4 * 1024 * 1024;
+
+    document.querySelectorAll(".verification-form-card").forEach(function (form) {
+        form.addEventListener("submit", function (event) {
+            let totalSize = 0;
+
+            form.querySelectorAll('input[type="file"]').forEach(function (input) {
+                Array.from(input.files || []).forEach(function (file) {
+                    totalSize += file.size;
+                });
+            });
+
+            if (totalSize > maxRequestSize) {
+                event.preventDefault();
+                window.alert(
+                    "The upload is too large for this hosting platform. " +
+                    "Keep all selected files below 4 MB in total and try again."
+                );
+            }
+        });
+    });
+})();
+</script>
 
 {% endblock %}

@@ -26,6 +26,7 @@ from werkzeug.security import (
     generate_password_hash
 )
 from werkzeug.datastructures import FileStorage
+from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
 from markcard_ocr import is_valid_markcard, read_markcard, read_student_id
@@ -76,13 +77,23 @@ app.permanent_session_lifetime = timedelta(
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 
 app.config["MAX_CONTENT_LENGTH"] = (
-    20 * 1024 * 1024
+    4 * 1024 * 1024
 )
+
+MAX_UPLOAD_REQUEST_SIZE = 4 * 1024 * 1024
 
 os.makedirs(
     UPLOAD_FOLDER,
     exist_ok=True
 )
+
+
+@app.errorhandler(RequestEntityTooLarge)
+def handle_request_too_large(_error):
+    return (
+        "The upload is too large. Keep the complete request below 4 MB.",
+        413
+    )
 
 
 # =========================================================
@@ -1309,6 +1320,17 @@ def student_verification():
     # =====================================================
     # POST
     # =====================================================
+
+    if (
+        request.content_length
+        and request.content_length > MAX_UPLOAD_REQUEST_SIZE
+    ):
+        db.close()
+        return (
+            "The upload is too large. Keep the complete request below 4 MB "
+            "and upload fewer/smaller files.",
+            413
+        )
 
     purpose = (
         request.form

@@ -7,3 +7,4 @@ __pycache__/
 *.db
 uploads/
 sample_id.png
+.vercel

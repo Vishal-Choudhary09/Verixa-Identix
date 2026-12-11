@@ -45,6 +45,27 @@ DB_PATH = os.path.join(
     "secureverify.db"
 )
 
+
+def _load_local_environment():
+    env_path = os.path.join(BASE_DIR, ".env.local")
+    if os.path.exists(env_path):
+        with open(env_path, "r", encoding="utf-8") as env_file:
+            for line in env_file:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                if key not in os.environ:
+                    os.environ[key] = value.strip().strip('"').strip("'")
+
+
+_load_local_environment()
+
+DATABASE_URL = (
+    os.getenv("DATABASE_URL")
+    or os.getenv("POSTGRES_URL")
+)
+
 UPLOAD_FOLDER = os.path.join(
     "/tmp" if os.getenv("VERCEL") else BASE_DIR,
     "uploads"
@@ -53,7 +74,7 @@ UPLOAD_FOLDER = os.path.join(
 
 # Render and local startups should have a usable database even when
 # secureverify.db is absent on a fresh deployment.
-if not os.path.exists(DB_PATH):
+if not DATABASE_URL and not os.path.exists(DB_PATH):
     from setup_database import create_database
 
     create_database(DB_PATH, UPLOAD_FOLDER)
@@ -156,6 +177,15 @@ def _ensure_document_ocr_column(conn):
 
 
 def get_db():
+
+    if DATABASE_URL:
+        from database import (
+            connect_postgres,
+            ensure_postgres_schema,
+        )
+
+        ensure_postgres_schema(DATABASE_URL)
+        return connect_postgres(DATABASE_URL)
 
     conn = sqlite3.connect(
         DB_PATH,
@@ -1623,6 +1653,7 @@ def student_verification():
             VALUES (
                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             )
+            RETURNING id
             """,
             (
                 student["id"],
@@ -1641,9 +1672,7 @@ def student_verification():
         )
 
 
-        verification_db_id = (
-            cursor.lastrowid
-        )
+        verification_db_id = cursor.fetchone()["id"]
 
 
         # Scholarship details
@@ -2025,6 +2054,7 @@ def student_verification():
         VALUES (
             ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         )
+        RETURNING id
         """,
         (
             student["id"],
@@ -2043,9 +2073,7 @@ def student_verification():
     )
 
 
-    verification_db_id = (
-        cursor.lastrowid
-    )
+    verification_db_id = cursor.fetchone()["id"]
 
 
     db.execute(

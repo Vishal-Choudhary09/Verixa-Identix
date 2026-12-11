@@ -3157,6 +3157,17 @@ def admin_decision(
         .strip()
     )
 
+    manual_id_verified = (
+        data
+        .get(
+            "manual_id_verified",
+            ""
+        )
+        .strip()
+        .lower()
+        == "yes"
+    )
+
 
     allowed_decisions = {
         "VERIFIED",
@@ -3279,6 +3290,31 @@ def admin_decision(
 
 
     now = current_time()
+    final_ocr_name = verification["ocr_name"]
+    final_ocr_usn = verification["ocr_usn"]
+    final_match_status = verification["match_status"]
+
+    if (
+        decision == "VERIFIED"
+        and verification["purpose"] == "HIGHER_SEMESTER_ADMISSION"
+        and manual_id_verified
+    ):
+        submitted = db.execute(
+            """
+            SELECT name, usn
+            FROM admission_details
+            WHERE verification_id = ?
+            """,
+            (verification_id,),
+        ).fetchone()
+        if submitted:
+            final_ocr_name = submitted["name"]
+            final_ocr_usn = submitted["usn"]
+        final_match_status = "MATCH"
+        final_message = (
+            "Admission is successful. "
+            "The student ID card was verified manually by the administrator."
+        )
 
 
     # =====================================================
@@ -3291,6 +3327,9 @@ def admin_decision(
         SET
             status = ?,
             admin_message = ?,
+            ocr_name = ?,
+            ocr_usn = ?,
+            match_status = ?,
             reviewed_at = ?,
             reviewed_by = ?,
             updated_at = ?
@@ -3300,6 +3339,9 @@ def admin_decision(
         (
             decision,
             final_message,
+            final_ocr_name,
+            final_ocr_usn,
+            final_match_status,
             now,
             session["admin_id"],
             now,
@@ -3329,6 +3371,24 @@ def admin_decision(
             message,
             409
         )
+
+    if (
+        decision == "VERIFIED"
+        and verification["purpose"] == "HIGHER_SEMESTER_ADMISSION"
+        and verification["match_status"] == "NOT_DETECTED"
+        and not manual_id_verified
+    ):
+        db.close()
+        message = (
+            "Open the uploaded ID card and confirm the manual name and USN "
+            "verification before approving."
+        )
+        if request.is_json:
+            return jsonify({
+                "success": False,
+                "message": message,
+            }), 400
+        return message, 400
 
 
     # =====================================================

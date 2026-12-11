@@ -4133,6 +4133,27 @@ textarea.form-control {
    OCR
    --------------------------------------------------------- */
 
+.manual-id-verification {
+    margin: 0 0 16px;
+    padding: 14px 16px;
+    border: 1px solid #cfe0bd;
+    border-radius: 10px;
+    background: #f7fbf2;
+}
+
+.manual-id-verification label {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    color: #36532a;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.manual-id-verification input {
+    margin-top: 2px;
+}
+
 .ocr-review-box {
     margin-top: 18px;
 

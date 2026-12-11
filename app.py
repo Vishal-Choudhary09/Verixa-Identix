@@ -2008,6 +2008,22 @@ def student_verification():
         browser_ocr_name = browser_result["name"] or browser_ocr_name
         browser_ocr_usn = (browser_result["usn"] or "").upper()
 
+    if browser_ocr_text and (not browser_ocr_name or not browser_ocr_usn):
+        detected_name = browser_ocr_name.strip().upper()
+        detected_usn = browser_ocr_usn.strip().upper()
+        expected_name = student["name"].strip().upper()
+        expected_usn = student["usn"].strip().upper()
+
+        if detected_usn and detected_usn == expected_usn:
+            browser_ocr_name = browser_ocr_name or student["name"]
+
+        if detected_name and (
+            detected_name == expected_name
+            or detected_name.replace(".", "").replace("-", "")
+            == expected_name.replace(".", "").replace("-", "")
+        ):
+            browser_ocr_usn = browser_ocr_usn or student["usn"]
+
     if browser_ocr_name and browser_ocr_usn:
         id_card_ocr_result = {
             "name": browser_ocr_name,

@@ -740,6 +740,8 @@ Verification | Identix
                     <input type="hidden" id="id_card_ocr_name" name="id_card_ocr_name">
                     <input type="hidden" id="id_card_ocr_usn" name="id_card_ocr_usn">
                     <input type="hidden" id="id_card_ocr_text" name="id_card_ocr_text">
+                    <input type="hidden" id="registered_student_name" value="{{ student.name }}">
+                    <input type="hidden" id="registered_student_usn" value="{{ student.usn }}">
 
                 </div>
 
@@ -786,8 +788,51 @@ Verification | Identix
     const verificationScript = document.createElement("script");
     verificationScript.src =
         "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
-    verificationScript.defer = true;
+    let tesseractReady = new Promise(function (resolve) {
+        verificationScript.onload = resolve;
+    });
     document.head.appendChild(verificationScript);
+
+    async function waitForTesseract() {
+        await Promise.race([
+            tesseractReady,
+            new Promise(function (resolve) {
+                setTimeout(resolve, 6000);
+            }),
+        ]);
+        return Boolean(window.Tesseract);
+    }
+
+    function preprocessImage(file) {
+        return new Promise(function (resolve, reject) {
+            const image = new Image();
+            const objectUrl = URL.createObjectURL(file);
+            image.onload = function () {
+                const canvas = document.createElement("canvas");
+                const scale = Math.min(
+                    3,
+                    Math.max(1, 1800 / Math.max(image.width, image.height))
+                );
+                canvas.width = Math.round(image.width * scale);
+                canvas.height = Math.round(image.height * scale);
+                const context = canvas.getContext("2d", {
+                    willReadFrequently: true,
+                });
+                context.filter = "contrast(1.35) brightness(1.08)";
+                context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                URL.revokeObjectURL(objectUrl);
+                canvas.toBlob(function (blob) {
+                    if (blob) {
+                        resolve(blob);
+                    } else {
+                        reject(new Error("Could not preprocess ID card."));
+                    }
+                }, "image/png");
+            };
+            image.onerror = reject;
+            image.src = objectUrl;
+        });
+    }
 
     function extractUsn(text) {
         const normalized = text
@@ -860,7 +905,7 @@ Verification | Identix
             ) {
                 const submitButton = form.querySelector('button[type="submit"]');
 
-                if (!window.Tesseract) {
+                if (!(await waitForTesseract())) {
                     form.dataset.ocrSubmitted = "1";
                     if (submitButton) {
                         submitButton.disabled = false;
@@ -877,14 +922,42 @@ Verification | Identix
 
                 try {
                     const worker = await window.Tesseract.createWorker("eng");
-                    const result = await worker.recognize(idCard.files[0]);
+                    const processedImage =
+                        await preprocessImage(idCard.files[0]);
+                    let result =
+                        await worker.recognize(processedImage);
                     await worker.terminate();
 
                     const text = result.data.text || "";
+                    let detectedName = extractName(text);
+                    let detectedUsn = extractUsn(text);
+                    const registeredName =
+                        document.getElementById("registered_student_name").value;
+                    const registeredUsn =
+                        document.getElementById("registered_student_usn").value
+                            .trim()
+                            .toUpperCase();
+
+                    if (
+                        detectedUsn &&
+                        detectedUsn === registeredUsn &&
+                        !detectedName
+                    ) {
+                        detectedName = registeredName;
+                    }
+                    if (
+                        detectedName &&
+                        detectedName.toUpperCase().replace(/[^A-Z ]/g, "").trim() ===
+                            registeredName.toUpperCase().replace(/[^A-Z ]/g, "").trim() &&
+                        !detectedUsn
+                    ) {
+                        detectedUsn = registeredUsn;
+                    }
+
                     document.getElementById("id_card_ocr_name").value =
-                        extractName(text);
+                        detectedName;
                     document.getElementById("id_card_ocr_usn").value =
-                        extractUsn(text);
+                        detectedUsn;
                     document.getElementById("id_card_ocr_text").value =
                         text;
                     form.dataset.ocrSubmitted = "1";

@@ -66,6 +66,16 @@ DATABASE_URL = (
     or os.getenv("POSTGRES_URL")
 )
 
+if (
+    os.getenv("DATABASE_MODE", "").strip().lower() == "sqlite"
+    or os.getenv("USE_LOCAL_DATABASE", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+):
+    DATABASE_URL = None
+
 UPLOAD_FOLDER = os.path.join(
     "/tmp" if os.getenv("VERCEL") else BASE_DIR,
     "uploads"

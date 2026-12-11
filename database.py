@@ -7,6 +7,15 @@ _SCHEMA_LOCK = threading.Lock()
 _SCHEMA_READY = False
 
 
+class DatabaseRow(dict):
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            if 0 <= key < len(self):
+                return list(self.values())[key]
+            raise IndexError(key)
+        return super().__getitem__(key)
+
+
 class PostgreSQLCursor:
     def __init__(self, cursor):
         self._cursor = cursor
@@ -26,10 +35,16 @@ class PostgreSQLCursor:
         return self
 
     def fetchone(self):
-        return self._cursor.fetchone()
+        row = self._cursor.fetchone()
+        if row is None:
+            return None
+        return DatabaseRow(row)
 
     def fetchall(self):
-        return self._cursor.fetchall()
+        return [
+            DatabaseRow(row)
+            for row in self._cursor.fetchall()
+        ]
 
 
 class PostgreSQLConnection:

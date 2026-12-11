@@ -1960,7 +1960,7 @@ def student_verification():
 
             if error_type == "TesseractNotFoundError":
                 return render_admission_upload_error(
-                    "MARKS CARD OCR ERROR: This file needs image OCR, but Tesseract is not installed. Install Tesseract or upload a searchable PDF.",
+                    "MARKS CARD OCR ERROR: The image OCR engine could not read this marks card. Upload a clearer image or searchable PDF.",
                     503
                 )
 
@@ -2001,7 +2001,7 @@ def student_verification():
 
         if error_type == "TesseractNotFoundError":
             return render_admission_upload_error(
-                "ID CARD OCR ERROR: This file needs image OCR, but Tesseract is not installed. Install Tesseract or upload a searchable PDF.",
+                "ID CARD OCR ERROR: The image OCR engine could not read this ID card. Upload a clearer photo or searchable PDF.",
                 503
             )
 

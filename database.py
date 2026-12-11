@@ -21,6 +21,10 @@ class PostgreSQLCursor:
         self._cursor = cursor
         self.lastrowid = None
 
+    @property
+    def rowcount(self):
+        return self._cursor.rowcount
+
     def execute(self, sql, params=None):
         sql = sql.replace("?", "%s")
         if params is None:
@@ -68,6 +72,9 @@ class PostgreSQLConnection:
 
     def commit(self):
         self._connection.commit()
+
+    def rollback(self):
+        self._connection.rollback()
 
     def close(self):
         self._connection.close()

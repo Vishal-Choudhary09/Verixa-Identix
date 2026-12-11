@@ -510,6 +510,12 @@ Review Application | Identix
                     <strong>
                         {{ verification['ocr_name'] or 'Not detected' }}
                     </strong>
+                    {% if student and student['name'] %}
+                    <small>Student record: {{ student['name'] }}</small>
+                    {% endif %}
+                    {% if submitted and submitted['name'] %}
+                    <small>Application: {{ submitted['name'] }}</small>
+                    {% endif %}
 
                 </div>
 
@@ -523,6 +529,12 @@ Review Application | Identix
                     <strong>
                         {{ verification['ocr_usn'] or 'Not detected' }}
                     </strong>
+                    {% if student and student['usn'] %}
+                    <small>Student record: {{ student['usn'] }}</small>
+                    {% endif %}
+                    {% if submitted and submitted['usn'] %}
+                    <small>Application: {{ submitted['usn'] }}</small>
+                    {% endif %}
 
                 </div>
 
@@ -548,9 +560,8 @@ Review Application | Identix
                         {% elif verification['match_status'] == 'MISMATCH' %}
                             Mismatch
                         {% else %}
-                            Not detected
+                            Manual review required
                         {% endif %}
-
                     </strong>
 
                 </div>
@@ -561,6 +572,9 @@ Review Application | Identix
             <div class="ocr-disclaimer">
                 OCR is an assistance feature only. The administrator
                 makes the final verification decision.
+                {% if verification['match_status'] != 'MATCH' and verification['match_status'] != 'MISMATCH' %}
+                    Open the uploaded ID card and verify the name and USN manually.
+                {% endif %}
             </div>
 
         </div>
@@ -824,6 +838,13 @@ Review Application | Identix
                             <p class="ocr-error-message">
                                 {{ ocr['error'] }}
                             </p>
+                        {% endif %}
+
+                        {% if ocr['ocr_text'] %}
+                            <details class="ocr-text-details">
+                                <summary>View detected OCR text</summary>
+                                <pre>{{ ocr['ocr_text'] }}</pre>
+                            </details>
                         {% endif %}
 
                         <div class="ocr-result-grid">

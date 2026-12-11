@@ -219,9 +219,15 @@ def parse_student_id_text(text):
         lines,
         r"STUDENT\s+NAME|NAME\s+OF\s+STUDENT|NAME",
     )
-    usn_label = re.search(r"\bUSN\b", text, re.IGNORECASE)
+    usn_label = re.search(r"\b(?:USN|UNIVERSITY\s+SEAT\s+NUMBER|ROLL\s+NO\.?|STUDENT\s+ID)\b", text, re.IGNORECASE)
     usn_search_text = text[usn_label.end():] if usn_label else text
     usn_match = _STUDENT_ID_USN_PATTERN.search(usn_search_text)
+    if not usn_match:
+        usn_match = re.search(
+            r"\b\d{1,2}\s*[A-Z]{2,3}\s*\d{2}\s*[A-Z]{2,3}\s*[0-9OQDI L|]{2,4}(?:\s*[-–]\s*[A-Z])?\b",
+            text,
+            re.IGNORECASE,
+        )
     if usn_match:
         digit_translation = str.maketrans({
             "O": "0",
@@ -231,16 +237,23 @@ def parse_student_id_text(text):
             "L": "1",
             "|": "1",
         })
-        usn = (
-            usn_match.group("prefix")
-            + usn_match.group("college").upper()
-            + usn_match.group("year").upper().translate(digit_translation)
-            + usn_match.group("branch").upper()
-            + usn_match.group("number").upper().translate(digit_translation)
-        )
-        suffix = usn_match.group("suffix")
-        if suffix:
-            usn += re.sub(r"\s+", "", suffix).replace("–", "-").upper()
+        if "prefix" in usn_match.re.groupindex:
+            usn = (
+                usn_match.group("prefix")
+                + usn_match.group("college").upper()
+                + usn_match.group("year").upper().translate(digit_translation)
+                + usn_match.group("branch").upper()
+                + usn_match.group("number").upper().translate(digit_translation)
+            )
+            suffix = usn_match.group("suffix")
+            if suffix:
+                usn += re.sub(r"\s+", "", suffix).replace("–", "-").upper()
+        else:
+            usn = re.sub(
+                r"\s+",
+                "",
+                usn_match.group(0),
+            ).replace("–", "-").upper().translate(digit_translation)
     else:
         usn = None
 
@@ -249,7 +262,7 @@ def parse_student_id_text(text):
             (
                 index
                 for index, line in enumerate(lines)
-                if re.search(r"\bUSN\b", line, re.IGNORECASE)
+                if re.search(r"\b(?:USN|UNIVERSITY\s+SEAT\s+NUMBER|ROLL\s+NO\.?|STUDENT\s+ID)\b", line, re.IGNORECASE)
             ),
             None,
         )

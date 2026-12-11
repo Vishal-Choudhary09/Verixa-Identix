@@ -135,6 +135,20 @@ class ParseMarkcardTextTests(unittest.TestCase):
 
 
 class ParseStudentIdTextTests(unittest.TestCase):
+    def test_extracts_university_seat_number_without_name_label(self):
+        result = parse_student_id_text(
+            """
+            BALLARI INSTITUTE OF TECHNOLOGY
+            H MALLIKARJUNA
+            UNIVERSITY SEAT NUMBER
+            3BR25CS411
+            """
+        )
+
+        self.assertEqual(result["name"], "H MALLIKARJUNA")
+        self.assertEqual(result["usn"], "3BR25CS411")
+        self.assertIsNone(result["error"])
+
     def test_extracts_unlabeled_name_and_two_digit_prefix_usn(self):
         result = parse_student_id_text(
             """

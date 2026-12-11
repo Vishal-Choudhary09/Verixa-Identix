@@ -1990,6 +1990,13 @@ def student_verification():
 
     browser_ocr_name = request.form.get("id_card_ocr_name", "").strip()
     browser_ocr_usn = request.form.get("id_card_ocr_usn", "").strip().upper()
+    browser_ocr_text = request.form.get("id_card_ocr_text", "").strip()
+
+    if not browser_ocr_usn and browser_ocr_text:
+        from markcard_ocr import parse_student_id_text
+        browser_result = parse_student_id_text(browser_ocr_text)
+        browser_ocr_name = browser_result["name"] or browser_ocr_name
+        browser_ocr_usn = (browser_result["usn"] or "").upper()
 
     if browser_ocr_name and browser_ocr_usn:
         id_card_ocr_result = {

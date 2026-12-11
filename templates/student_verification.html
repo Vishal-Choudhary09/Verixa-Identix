@@ -790,8 +790,12 @@ Verification | Identix
     document.head.appendChild(verificationScript);
 
     function extractUsn(text) {
-        const match = text.toUpperCase().match(
-            /\b[1-9]\s*[A-Z]{2,3}\s*\d{2}\s*[A-Z]{2,3}\s*\d{2,4}\b/
+        const normalized = text
+            .toUpperCase()
+            .replace(/[Oo]/g, "0")
+            .replace(/[Il|]/g, "1");
+        const match = normalized.match(
+            /\b\d{1,2}\s*[A-Z]{2,3}\s*\d{2}\s*[A-Z]{2,3}\s*\d{2,4}(?:\s*[-–]\s*[A-Z])?\b/
         );
         return match ? match[0].replace(/\s+/g, "") : "";
     }
@@ -803,12 +807,27 @@ Verification | Identix
         const labeled = lines.find(function (line) {
             return /(?:student\s+name|name\s+of\s+student|name)\s*[:\-]/i.test(line);
         });
-        return labeled
-            ? labeled.replace(
+        if (labeled) {
+            return labeled.replace(
                 /^(?:student\s+name|name\s+of\s+student|name)\s*[:\-]?\s*/i,
                 ""
-            ).trim()
-            : "";
+            ).trim();
+        }
+
+        const usnIndex = lines.findIndex(function (line) {
+            return /(?:USN|UNIVERSITY\s+SEAT\s+NUMBER|STUDENT\s+ID)/i.test(line);
+        });
+        if (usnIndex > 0) {
+            const candidate = lines[usnIndex - 1];
+            if (
+                /^[A-Z][A-Z .'-]{2,}$/i.test(candidate) &&
+                !/(?:UNIVERSITY|COLLEGE|INSTITUTE|STUDENT\s+ID|USN)/i.test(candidate)
+            ) {
+                return candidate.trim();
+            }
+        }
+
+        return "";
     }
 
     document.querySelectorAll(".verification-form-card").forEach(function (form) {

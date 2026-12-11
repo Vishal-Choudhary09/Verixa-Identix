@@ -26,7 +26,6 @@ from werkzeug.security import (
     generate_password_hash
 )
 from werkzeug.datastructures import FileStorage
-from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
 from markcard_ocr import is_valid_markcard, read_markcard, read_student_id
@@ -41,50 +40,19 @@ BASE_DIR = os.path.dirname(
 )
 
 DB_PATH = os.path.join(
-    "/tmp" if os.getenv("VERCEL") else BASE_DIR,
+    BASE_DIR,
     "secureverify.db"
 )
 
-
-def _load_local_environment():
-    env_path = os.path.join(BASE_DIR, ".env.local")
-    if os.path.exists(env_path):
-        with open(env_path, "r", encoding="utf-8") as env_file:
-            for line in env_file:
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                key, value = line.split("=", 1)
-                if key not in os.environ:
-                    os.environ[key] = value.strip().strip('"').strip("'")
-
-
-_load_local_environment()
-
-DATABASE_URL = (
-    os.getenv("DATABASE_URL")
-    or os.getenv("POSTGRES_URL")
-)
-
-if (
-    os.getenv("DATABASE_MODE", "").strip().lower() == "sqlite"
-    or os.getenv("USE_LOCAL_DATABASE", "").strip().lower() in {
-        "1",
-        "true",
-        "yes",
-    }
-):
-    DATABASE_URL = None
-
 UPLOAD_FOLDER = os.path.join(
-    "/tmp" if os.getenv("VERCEL") else BASE_DIR,
+    BASE_DIR,
     "uploads"
 )
 
 
 # Render and local startups should have a usable database even when
 # secureverify.db is absent on a fresh deployment.
-if not DATABASE_URL and not os.path.exists(DB_PATH):
+if not os.path.exists(DB_PATH):
     from setup_database import create_database
 
     create_database(DB_PATH, UPLOAD_FOLDER)
@@ -108,23 +76,13 @@ app.permanent_session_lifetime = timedelta(
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 
 app.config["MAX_CONTENT_LENGTH"] = (
-    4 * 1024 * 1024
+    20 * 1024 * 1024
 )
-
-MAX_UPLOAD_REQUEST_SIZE = 4 * 1024 * 1024
 
 os.makedirs(
     UPLOAD_FOLDER,
     exist_ok=True
 )
-
-
-@app.errorhandler(RequestEntityTooLarge)
-def handle_request_too_large(_error):
-    return (
-        "The upload is too large. Keep the complete request below 4 MB.",
-        413
-    )
 
 
 # =========================================================
@@ -183,25 +141,10 @@ def _ensure_document_ocr_column(conn):
             )
             conn.commit()
 
-        if "file_data" not in columns:
-            conn.execute(
-                "ALTER TABLE documents ADD COLUMN file_data BLOB"
-            )
-            conn.commit()
-
         _OCR_SCHEMA_READY = True
 
 
 def get_db():
-
-    if DATABASE_URL:
-        from database import (
-            connect_postgres,
-            ensure_postgres_schema,
-        )
-
-        ensure_postgres_schema(DATABASE_URL)
-        return connect_postgres(DATABASE_URL)
 
     conn = sqlite3.connect(
         DB_PATH,
@@ -1367,17 +1310,6 @@ def student_verification():
     # POST
     # =====================================================
 
-    if (
-        request.content_length
-        and request.content_length > MAX_UPLOAD_REQUEST_SIZE
-    ):
-        db.close()
-        return (
-            "The upload is too large. Keep the complete request below 4 MB "
-            "and upload fewer/smaller files.",
-            413
-        )
-
     purpose = (
         request.form
         .get(
@@ -1669,7 +1601,6 @@ def student_verification():
             VALUES (
                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             )
-            RETURNING id
             """,
             (
                 student["id"],
@@ -1688,7 +1619,9 @@ def student_verification():
         )
 
 
-        verification_db_id = cursor.fetchone()["id"]
+        verification_db_id = (
+            cursor.lastrowid
+        )
 
 
         # Scholarship details
@@ -1726,8 +1659,6 @@ def student_verification():
             + original_name
         )
 
-        acknowledgement.stream.seek(0)
-        acknowledgement_data = acknowledgement.stream.read()
         acknowledgement.save(
             os.path.join(
                 UPLOAD_FOLDER,
@@ -1743,10 +1674,9 @@ def student_verification():
                 doc_type,
                 filename,
                 original_name,
-                ocr_result,
-                file_data
+                ocr_result
             )
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?)
             """,
             (
                 verification_db_id,
@@ -1758,7 +1688,6 @@ def student_verification():
                     "ocr_status": "READ",
                     "valid_ssp_acknowledgement": True,
                 }),
-                acknowledgement_data,
             )
         )
 
@@ -1980,7 +1909,7 @@ def student_verification():
 
             if error_type == "TesseractNotFoundError":
                 return render_admission_upload_error(
-                    "MARKS CARD OCR ERROR: The image OCR engine could not read this marks card. Upload a clearer image or searchable PDF.",
+                    "MARKS CARD OCR ERROR: This file needs image OCR, but Tesseract is not installed. Install Tesseract or upload a searchable PDF.",
                     503
                 )
 
@@ -2008,45 +1937,8 @@ def student_verification():
         markcard_ocr_results.append(ocr_result)
 
 
-    browser_ocr_name = request.form.get("id_card_ocr_name", "").strip()
-    browser_ocr_usn = request.form.get("id_card_ocr_usn", "").strip().upper()
-    browser_ocr_text = request.form.get("id_card_ocr_text", "").strip()
-
-    if not browser_ocr_usn and browser_ocr_text:
-        from markcard_ocr import parse_student_id_text
-        browser_result = parse_student_id_text(browser_ocr_text)
-        browser_ocr_name = browser_result["name"] or browser_ocr_name
-        browser_ocr_usn = (browser_result["usn"] or "").upper()
-
-    if browser_ocr_text and (not browser_ocr_name or not browser_ocr_usn):
-        detected_name = browser_ocr_name.strip().upper()
-        detected_usn = browser_ocr_usn.strip().upper()
-        expected_name = student["name"].strip().upper()
-        expected_usn = student["usn"].strip().upper()
-
-        if detected_usn and detected_usn == expected_usn:
-            browser_ocr_name = browser_ocr_name or student["name"]
-
-        if detected_name and (
-            detected_name == expected_name
-            or detected_name.replace(".", "").replace("-", "")
-            == expected_name.replace(".", "").replace("-", "")
-        ):
-            browser_ocr_usn = browser_ocr_usn or student["usn"]
-
-    if browser_ocr_name and browser_ocr_usn:
-        id_card_ocr_result = {
-            "name": browser_ocr_name,
-            "usn": browser_ocr_usn,
-            "ocr_status": "READ",
-            "error": None,
-            "ocr_text": browser_ocr_text,
-        }
-        error_type = None
-    else:
-        id_card_ocr_result = read_student_id(id_card)
-        error_type = id_card_ocr_result.pop("error_type", None)
-
+    id_card_ocr_result = read_student_id(id_card)
+    error_type = id_card_ocr_result.pop("error_type", None)
     if error_type:
         app.logger.warning("Student ID OCR failed (%s).", error_type)
 
@@ -2058,39 +1950,31 @@ def student_verification():
 
         if error_type == "TesseractNotFoundError":
             return render_admission_upload_error(
-                "ID CARD OCR ERROR: The image OCR engine could not read this ID card. Upload a clearer photo or searchable PDF.",
+                "ID CARD OCR ERROR: This file needs image OCR, but Tesseract is not installed. Install Tesseract or upload a searchable PDF.",
                 503
             )
 
     if not id_card_ocr_result.get("name") or not id_card_ocr_result.get("usn"):
-        app.logger.warning(
-            "Student ID OCR could not detect name and USN; sending request for manual admin review."
+        return render_admission_upload_error(
+            "ID CARD ERROR: Could not read both the student name and USN. Upload a clear ID card showing both details.",
         )
-        id_card_ocr_result["ocr_text"] = browser_ocr_text or id_card_ocr_result.get("ocr_text", "")
-        id_card_ocr_result["error"] = (
-            "OCR could not detect both name and USN. "
-            "Please verify the uploaded ID card manually."
-        )
-        ocr_name = None
-        ocr_usn = None
-        match_status = "NOT_DETECTED"
-    else:
-        id_card_ocr_result["comparisons"] = _identity_comparisons(
-            id_card_ocr_result,
-            student,
-            {
-                "name": submitted_name,
-                "usn": submitted_usn,
-            },
-        )
-        if not _identity_matches(id_card_ocr_result["comparisons"]):
-            return render_admission_upload_error(
-                "ID CARD MISMATCH: The name or USN does not match the student record and application. Upload the correct student's ID card.",
-            )
 
-        ocr_name = id_card_ocr_result["name"]
-        ocr_usn = id_card_ocr_result["usn"]
-        match_status = "MATCH"
+    id_card_ocr_result["comparisons"] = _identity_comparisons(
+        id_card_ocr_result,
+        student,
+        {
+            "name": submitted_name,
+            "usn": submitted_usn,
+        },
+    )
+    if not _identity_matches(id_card_ocr_result["comparisons"]):
+        return render_admission_upload_error(
+            "ID CARD MISMATCH: The name or USN does not match the student record and application. Upload the correct student's ID card.",
+        )
+
+    ocr_name = id_card_ocr_result["name"]
+    ocr_usn = id_card_ocr_result["usn"]
+    match_status = "MATCH"
 
 
     # =====================================================
@@ -2119,7 +2003,6 @@ def student_verification():
         VALUES (
             ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         )
-        RETURNING id
         """,
         (
             student["id"],
@@ -2138,7 +2021,9 @@ def student_verification():
     )
 
 
-    verification_db_id = cursor.fetchone()["id"]
+    verification_db_id = (
+        cursor.lastrowid
+    )
 
 
     db.execute(
@@ -2179,8 +2064,6 @@ def student_verification():
     for file, ocr_result in zip(marks_cards, markcard_ocr_results):
 
         file.stream.seek(0)
-        file_data = file.stream.read()
-        file.stream.seek(0)
 
         original_name = secure_filename(
             file.filename
@@ -2207,10 +2090,9 @@ def student_verification():
                 doc_type,
                 filename,
                 original_name,
-                ocr_result,
-                file_data
+                ocr_result
             )
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?)
             """,
             (
                 verification_db_id,
@@ -2218,7 +2100,6 @@ def student_verification():
                 stored_name,
                 file.filename,
                 json.dumps(ocr_result),
-                file_data,
             )
         )
 
@@ -2239,9 +2120,6 @@ def student_verification():
         + original_name
     )
 
-    id_card.stream.seek(0)
-    id_card_data = id_card.stream.read()
-    id_card.stream.seek(0)
 
     id_card.save(
         os.path.join(
@@ -2258,10 +2136,9 @@ def student_verification():
             doc_type,
             filename,
             original_name,
-            ocr_result,
-            file_data
+            ocr_result
         )
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?)
         """,
         (
             verification_db_id,
@@ -2269,7 +2146,6 @@ def student_verification():
             stored_name,
             id_card.filename,
             json.dumps(id_card_ocr_result),
-        id_card_data,
         )
     )
 
@@ -3203,7 +3079,6 @@ def admin_decision(
     )
 
 
-
     allowed_decisions = {
         "VERIFIED",
         "REJECTED",
@@ -3325,10 +3200,6 @@ def admin_decision(
 
 
     now = current_time()
-    final_ocr_name = verification["ocr_name"]
-    final_ocr_usn = verification["ocr_usn"]
-    final_match_status = verification["match_status"]
-
 
 
     # =====================================================
@@ -3341,9 +3212,6 @@ def admin_decision(
         SET
             status = ?,
             admin_message = ?,
-            ocr_name = ?,
-            ocr_usn = ?,
-            match_status = ?,
             reviewed_at = ?,
             reviewed_by = ?,
             updated_at = ?
@@ -3353,9 +3221,6 @@ def admin_decision(
         (
             decision,
             final_message,
-            final_ocr_name,
-            final_ocr_usn,
-            final_match_status,
             now,
             session["admin_id"],
             now,
@@ -3385,7 +3250,6 @@ def admin_decision(
             message,
             409
         )
-
 
 
     # =====================================================
@@ -3519,72 +3383,16 @@ def admin_decision(
 def admin_document(filename):
 
     if not admin_logged_in():
+
         return (
             "Unauthorized.",
             401
         )
 
-    db = get_db()
-    document = db.execute(
-        """
-        SELECT filename, original_name, file_data
-        FROM documents
-        WHERE filename = ?
-        """,
-        (filename,),
-    ).fetchone()
-    db.close()
-
-    if document:
-        try:
-            file_data = document["file_data"]
-        except (KeyError, IndexError):
-            file_data = None
-    else:
-        file_data = None
-
-    if document and file_data:
-        if hasattr(file_data, "tobytes"):
-            file_data = file_data.tobytes()
-        elif isinstance(file_data, memoryview):
-            file_data = file_data.tobytes()
-
-        extension = (
-            document["original_name"]
-            .rsplit(".", 1)[-1]
-            .lower()
-            if "." in document["original_name"]
-            else ""
-        )
-        mime_types = {
-            "pdf": "application/pdf",
-            "jpg": "image/jpeg",
-            "jpeg": "image/jpeg",
-            "png": "image/png",
-        }
-        response = Response(
-            file_data,
-            mimetype=mime_types.get(extension, "application/octet-stream"),
-        )
-        response.headers["Content-Disposition"] = (
-            "inline; filename="
-            + document["original_name"].replace('"', "")
-        )
-        response.headers["Cache-Control"] = "private, no-store"
-        return response
-
-    disk_path = os.path.join(UPLOAD_FOLDER, filename)
-    if os.path.isfile(disk_path):
-        return send_from_directory(
-            UPLOAD_FOLDER,
-            filename
-        )
-
-    return (
-        "The uploaded document is no longer available on this server.",
-        404
+    return send_from_directory(
+        UPLOAD_FOLDER,
+        filename
     )
-
 
 
 # =========================================================

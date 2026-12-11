@@ -219,15 +219,9 @@ def parse_student_id_text(text):
         lines,
         r"STUDENT\s+NAME|NAME\s+OF\s+STUDENT|NAME",
     )
-    usn_label = re.search(r"\b(?:USN|UNIVERSITY\s+SEAT\s+NUMBER|ROLL\s+NO\.?|STUDENT\s+ID)\b", text, re.IGNORECASE)
+    usn_label = re.search(r"\bUSN\b", text, re.IGNORECASE)
     usn_search_text = text[usn_label.end():] if usn_label else text
     usn_match = _STUDENT_ID_USN_PATTERN.search(usn_search_text)
-    if not usn_match:
-        usn_match = re.search(
-            r"\b\d{1,2}\s*[A-Z]{2,3}\s*\d{2}\s*[A-Z]{2,3}\s*[0-9OQDI L|]{2,4}(?:\s*[-–]\s*[A-Z])?\b",
-            text,
-            re.IGNORECASE,
-        )
     if usn_match:
         digit_translation = str.maketrans({
             "O": "0",
@@ -237,23 +231,16 @@ def parse_student_id_text(text):
             "L": "1",
             "|": "1",
         })
-        if "prefix" in usn_match.re.groupindex:
-            usn = (
-                usn_match.group("prefix")
-                + usn_match.group("college").upper()
-                + usn_match.group("year").upper().translate(digit_translation)
-                + usn_match.group("branch").upper()
-                + usn_match.group("number").upper().translate(digit_translation)
-            )
-            suffix = usn_match.group("suffix")
-            if suffix:
-                usn += re.sub(r"\s+", "", suffix).replace("–", "-").upper()
-        else:
-            usn = re.sub(
-                r"\s+",
-                "",
-                usn_match.group(0),
-            ).replace("–", "-").upper().translate(digit_translation)
+        usn = (
+            usn_match.group("prefix")
+            + usn_match.group("college").upper()
+            + usn_match.group("year").upper().translate(digit_translation)
+            + usn_match.group("branch").upper()
+            + usn_match.group("number").upper().translate(digit_translation)
+        )
+        suffix = usn_match.group("suffix")
+        if suffix:
+            usn += re.sub(r"\s+", "", suffix).replace("–", "-").upper()
     else:
         usn = None
 
@@ -262,7 +249,7 @@ def parse_student_id_text(text):
             (
                 index
                 for index, line in enumerate(lines)
-                if re.search(r"\b(?:USN|UNIVERSITY\s+SEAT\s+NUMBER|ROLL\s+NO\.?|STUDENT\s+ID)\b", line, re.IGNORECASE)
+                if re.search(r"\bUSN\b", line, re.IGNORECASE)
             ),
             None,
         )
@@ -295,29 +282,6 @@ def is_valid_markcard(result):
         and result.get("sgpa")
         and result.get("subjects")
     )
-
-
-_RAPIDOCR_INSTANCE = None
-
-
-def _ocr_image_text(image, pytesseract_module=None, config=None):
-    if pytesseract_module is None:
-        import pytesseract
-
-        pytesseract_module = pytesseract
-        _configure_tesseract(pytesseract_module)
-
-    try:
-        if config is None:
-            text = pytesseract_module.image_to_string(image)
-        else:
-            text = pytesseract_module.image_to_string(image, config=config)
-        if text and text.strip():
-            return text
-    except Exception:
-        pass
-
-    return ""
 
 
 def _configure_tesseract(pytesseract):
@@ -367,14 +331,14 @@ def _ocr_pdf_pages(pdf_data):
                 (pixmap.width, pixmap.height),
                 pixmap.samples,
             )
-            page_text.append(_ocr_image_text(image))
+            page_text.append(pytesseract.image_to_string(image))
     return "\n".join(page_text)
 
 
 def _read_student_id_image(image, pytesseract):
     from PIL import Image, ImageOps
 
-    text = _ocr_image_text(image, pytesseract)
+    text = pytesseract.image_to_string(image)
     result = parse_student_id_text(text)
     if result["name"] and result["usn"]:
         return result
@@ -396,7 +360,10 @@ def _read_student_id_image(image, pytesseract):
                 with scaled:
                     for config in ("--psm 6", "--psm 11"):
                         candidate = parse_student_id_text(
-                            _ocr_image_text(scaled, pytesseract, config)
+                            pytesseract.image_to_string(
+                                scaled,
+                                config=config,
+                            )
                         )
                         if candidate["name"] and candidate["usn"]:
                             return candidate
@@ -450,7 +417,7 @@ def read_markcard(file_storage):
             _configure_tesseract(pytesseract)
 
             with Image.open(file_storage.stream) as image:
-                text = _ocr_image_text(image, pytesseract)
+                text = pytesseract.image_to_string(image)
 
             result = parse_markcard_text(text)
         if result["error"]:

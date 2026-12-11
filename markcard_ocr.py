@@ -284,6 +284,45 @@ def is_valid_markcard(result):
     )
 
 
+_RAPIDOCR_INSTANCE = None
+
+
+def _ocr_image_text(image, pytesseract_module=None, config=None):
+    if pytesseract_module is None:
+        import pytesseract
+
+        pytesseract_module = pytesseract
+        _configure_tesseract(pytesseract_module)
+
+    try:
+        if config is None:
+            text = pytesseract_module.image_to_string(image)
+        else:
+            text = pytesseract_module.image_to_string(image, config=config)
+        if text and text.strip():
+            return text
+    except Exception:
+        pass
+
+    global _RAPIDOCR_INSTANCE
+    if _RAPIDOCR_INSTANCE is None:
+        from rapidocr_onnxruntime import RapidOCR
+
+        _RAPIDOCR_INSTANCE = RapidOCR()
+
+    import numpy as np
+
+    result, _elapsed = _RAPIDOCR_INSTANCE(np.array(image.convert("RGB")))
+    if not result:
+        return ""
+
+    return "\n".join(
+        item[1]
+        for item in result
+        if len(item) > 1 and item[1].strip()
+    )
+
+
 def _configure_tesseract(pytesseract):
     import os
     import shutil
@@ -331,14 +370,14 @@ def _ocr_pdf_pages(pdf_data):
                 (pixmap.width, pixmap.height),
                 pixmap.samples,
             )
-            page_text.append(pytesseract.image_to_string(image))
+            page_text.append(_ocr_image_text(image))
     return "\n".join(page_text)
 
 
 def _read_student_id_image(image, pytesseract):
     from PIL import Image, ImageOps
 
-    text = pytesseract.image_to_string(image)
+    text = _ocr_image_text(image, pytesseract)
     result = parse_student_id_text(text)
     if result["name"] and result["usn"]:
         return result
@@ -360,10 +399,7 @@ def _read_student_id_image(image, pytesseract):
                 with scaled:
                     for config in ("--psm 6", "--psm 11"):
                         candidate = parse_student_id_text(
-                            pytesseract.image_to_string(
-                                scaled,
-                                config=config,
-                            )
+                            _ocr_image_text(scaled, pytesseract, config)
                         )
                         if candidate["name"] and candidate["usn"]:
                             return candidate
@@ -417,7 +453,7 @@ def read_markcard(file_storage):
             _configure_tesseract(pytesseract)
 
             with Image.open(file_storage.stream) as image:
-                text = pytesseract.image_to_string(image)
+                text = _ocr_image_text(image, pytesseract)
 
             result = parse_markcard_text(text)
         if result["error"]:

@@ -4,5 +4,6 @@ Pillow>=11,<13
 PyMuPDF>=1.24,<2
 pytesseract>=0.3.13,<0.4
 psycopg[binary]>=3.2,<4
+rapidocr-onnxruntime>=1.2,<2
 # Install the Tesseract OCR executable separately; it must be on PATH or in
 # the standard Windows install directory.

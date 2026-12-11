@@ -182,9 +182,13 @@ def ensure_postgres_schema(database_url):
                 doc_type TEXT NOT NULL,
                 filename TEXT NOT NULL,
                 original_name TEXT NOT NULL,
-                ocr_result TEXT
+                ocr_result TEXT,
+                file_data BYTEA
             )
             """
+        )
+        db.execute(
+            "ALTER TABLE documents ADD COLUMN IF NOT EXISTS file_data BYTEA"
         )
         db.execute(
             """

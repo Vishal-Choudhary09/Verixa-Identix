@@ -149,6 +149,7 @@ def create_database(db_path=None, upload_folder=None):
             filename TEXT NOT NULL,
             original_name TEXT NOT NULL,
             ocr_result TEXT,
+            file_data BLOB,
 
             FOREIGN KEY(verification_id)
                 REFERENCES verifications(id)

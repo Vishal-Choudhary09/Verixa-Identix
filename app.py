@@ -173,6 +173,12 @@ def _ensure_document_ocr_column(conn):
             )
             conn.commit()
 
+        if "file_data" not in columns:
+            conn.execute(
+                "ALTER TABLE documents ADD COLUMN file_data BLOB"
+            )
+            conn.commit()
+
         _OCR_SCHEMA_READY = True
 
 
@@ -1710,6 +1716,8 @@ def student_verification():
             + original_name
         )
 
+        acknowledgement.stream.seek(0)
+        acknowledgement_data = acknowledgement.stream.read()
         acknowledgement.save(
             os.path.join(
                 UPLOAD_FOLDER,
@@ -1725,9 +1733,10 @@ def student_verification():
                 doc_type,
                 filename,
                 original_name,
-                ocr_result
+                ocr_result,
+                file_data
             )
-            VALUES (?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
             (
                 verification_db_id,
@@ -1739,6 +1748,7 @@ def student_verification():
                     "ocr_status": "READ",
                     "valid_ssp_acknowledgement": True,
                 }),
+                acknowledgement_data,
             )
         )
 
@@ -2143,6 +2153,8 @@ def student_verification():
     for file, ocr_result in zip(marks_cards, markcard_ocr_results):
 
         file.stream.seek(0)
+        file_data = file.stream.read()
+        file.stream.seek(0)
 
         original_name = secure_filename(
             file.filename
@@ -2169,9 +2181,10 @@ def student_verification():
                 doc_type,
                 filename,
                 original_name,
-                ocr_result
+                ocr_result,
+                file_data
             )
-            VALUES (?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
             (
                 verification_db_id,
@@ -2179,6 +2192,7 @@ def student_verification():
                 stored_name,
                 file.filename,
                 json.dumps(ocr_result),
+                file_data,
             )
         )
 
@@ -2199,6 +2213,9 @@ def student_verification():
         + original_name
     )
 
+    id_card.stream.seek(0)
+    id_card_data = id_card.stream.read()
+    id_card.stream.seek(0)
 
     id_card.save(
         os.path.join(
@@ -2215,9 +2232,10 @@ def student_verification():
             doc_type,
             filename,
             original_name,
-            ocr_result
+            ocr_result,
+            file_data
         )
-        VALUES (?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?)
         """,
         (
             verification_db_id,
@@ -2225,6 +2243,7 @@ def student_verification():
             stored_name,
             id_card.filename,
             json.dumps(id_card_ocr_result),
+        id_card_data,
         )
     )
 
@@ -3522,16 +3541,72 @@ def admin_decision(
 def admin_document(filename):
 
     if not admin_logged_in():
-
         return (
             "Unauthorized.",
             401
         )
 
-    return send_from_directory(
-        UPLOAD_FOLDER,
-        filename
+    db = get_db()
+    document = db.execute(
+        """
+        SELECT filename, original_name, file_data
+        FROM documents
+        WHERE filename = ?
+        """,
+        (filename,),
+    ).fetchone()
+    db.close()
+
+    if document:
+        try:
+            file_data = document["file_data"]
+        except (KeyError, IndexError):
+            file_data = None
+    else:
+        file_data = None
+
+    if document and file_data:
+        if hasattr(file_data, "tobytes"):
+            file_data = file_data.tobytes()
+        elif isinstance(file_data, memoryview):
+            file_data = file_data.tobytes()
+
+        extension = (
+            document["original_name"]
+            .rsplit(".", 1)[-1]
+            .lower()
+            if "." in document["original_name"]
+            else ""
+        )
+        mime_types = {
+            "pdf": "application/pdf",
+            "jpg": "image/jpeg",
+            "jpeg": "image/jpeg",
+            "png": "image/png",
+        }
+        response = Response(
+            file_data,
+            mimetype=mime_types.get(extension, "application/octet-stream"),
+        )
+        response.headers["Content-Disposition"] = (
+            "inline; filename="
+            + document["original_name"].replace('"', "")
+        )
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
+
+    disk_path = os.path.join(UPLOAD_FOLDER, filename)
+    if os.path.isfile(disk_path):
+        return send_from_directory(
+            UPLOAD_FOLDER,
+            filename
+        )
+
+    return (
+        "The uploaded document is no longer available on this server.",
+        404
     )
+
 
 
 # =========================================================

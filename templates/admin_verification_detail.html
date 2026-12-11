@@ -401,7 +401,11 @@ Review Application | Identix
                             rel="noopener noreferrer"
                             class="document-view-link"
                         >
-                            Open document →
+                            {% if document['doc_type'] == 'ID_CARD' %}
+                                Preview and verify ID card →
+                            {% else %}
+                                Open document →
+                            {% endif %}
                         </a>
 
                     </div>
@@ -491,7 +495,7 @@ Review Application | Identix
                 {% else %}
 
                     <span class="status-badge">
-                        OCR not detected - manual review required
+                        Card verification pending
                     </span>
 
                 {% endif %}
@@ -508,7 +512,7 @@ Review Application | Identix
                     </span>
 
                     <strong>
-                        {{ verification['ocr_name'] or 'Not detected' }}
+                        {{ verification['ocr_name'] or 'Not verified by OCR' }}
                     </strong>
                     {% if student and student['name'] %}
                     <small>Student record: {{ student['name'] }}</small>
@@ -527,7 +531,7 @@ Review Application | Identix
                     </span>
 
                     <strong>
-                        {{ verification['ocr_usn'] or 'Not detected' }}
+                        {{ verification['ocr_usn'] or 'Not verified by OCR' }}
                     </strong>
                     {% if student and student['usn'] %}
                     <small>Student record: {{ student['usn'] }}</small>
@@ -570,11 +574,8 @@ Review Application | Identix
 
 
             <div class="ocr-disclaimer">
-                OCR is an assistance feature only. The administrator
-                makes the final verification decision.
-                {% if verification['match_status'] != 'MATCH' and verification['match_status'] != 'MISMATCH' %}
-                    Open the uploaded ID card and verify the name and USN manually.
-                {% endif %}
+                OCR is an assistance feature only. Open the uploaded ID card
+                and verify the name and USN manually before making a decision.
             </div>
 
         </div>
@@ -638,7 +639,11 @@ Review Application | Identix
                     rel="noopener noreferrer"
                     class="document-view-link"
                 >
-                    Open document →
+                    {% if document['doc_type'] == 'ID_CARD' %}
+                        Preview and verify ID card →
+                    {% else %}
+                        Open document →
+                    {% endif %}
                 </a>
 
             </div>
